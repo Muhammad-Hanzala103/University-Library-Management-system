@@ -131,6 +131,8 @@ namespace KicsitLibrary.Desktop.ViewModels
             CheckResult = null;
             if (value != null && !IsBusy)
             {
+                // The last message was about the member selected before.
+                Report(true, string.Empty);
                 _ = RunDelayedAsync(() => CheckAsync(value.Member), "The clearance could not be checked.");
             }
         }
@@ -200,7 +202,7 @@ namespace KicsitLibrary.Desktop.ViewModels
 
             Report(
                 result.Succeeded,
-                string.IsNullOrWhiteSpace(result.FilePath) ? result.Message : $"{result.Message} {result.FilePath}",
+                result.Message,
                 result.ErrorMessage);
         }, "The clearance was not changed.");
 

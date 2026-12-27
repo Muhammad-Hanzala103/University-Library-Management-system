@@ -120,12 +120,11 @@ public sealed class PdfReportExporter : IReportExporter
                 $"{Clean(report.ProductName)}. Created on {ToLocal(report.GeneratedAt):dd-MMM-yyyy hh:mm tt} by {Clean(report.GeneratedBy)}",
                 8,
                 false);
-            WriteParagraph(
-                report.AppliedFilters.Count == 0
-                    ? "Filters: none"
-                    : $"Filters: {Clean(string.Join("; ", report.AppliedFilters))}",
-                8,
-                false);
+            if (report.AppliedFilters.Count > 0)
+            {
+                WriteParagraph($"Filters: {Clean(string.Join("; ", report.AppliedFilters))}", 8, false);
+            }
+
             _y += 8;
         }
 

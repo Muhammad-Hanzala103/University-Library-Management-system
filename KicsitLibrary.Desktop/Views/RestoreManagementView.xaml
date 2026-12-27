@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:KicsitLibrary.Desktop"
              xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers">
-    <ScrollViewer helpers:PageLayout.MinContentHeight="640" Style="{StaticResource PageScrollStyle}">
+    <ScrollViewer helpers:PageLayout.MinContentHeight="780" Style="{StaticResource PageScrollStyle}">
         <Grid Margin="24,16,24,20">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>

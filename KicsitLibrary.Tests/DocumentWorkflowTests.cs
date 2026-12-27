@@ -171,6 +171,18 @@ public class DocumentWorkflowTests
     }
 
     [Fact]
+    public async Task UploadDocument_StoresTheExactTypeName_BecauseAccessRulesCompareIt()
+    {
+        await using var environment = await DocumentTestEnvironment.CreateAsync();
+
+        await environment.Service.UploadDocumentAsync(
+            environment.Request(await environment.CreatePdfAsync("evidence.pdf"), "Auditevidence"));
+
+        var documents = await environment.Service.GetDocumentsAsync(new DocumentFilter { DocumentType = "auditEvidence" });
+        Assert.Equal("AuditEvidence", Assert.Single(documents).DocumentType);
+    }
+
+    [Fact]
     public async Task OpenDocument_BlocksUnauthorizedRole()
     {
         await using var environment = await DocumentTestEnvironment.CreateAsync();

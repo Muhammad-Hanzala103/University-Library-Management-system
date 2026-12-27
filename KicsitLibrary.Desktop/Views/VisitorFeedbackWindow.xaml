@@ -44,7 +44,7 @@
                 <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Email">
                     <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="name@example.com"/>
                 </HeaderedContentControl>
-                <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Purpose of the visit">
+                <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Purpose of the visit">
                     <TextBox Text="{Binding VisitPurpose, UpdateSourceTrigger=PropertyChanged}"/>
                 </HeaderedContentControl>
                 <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Feedback">

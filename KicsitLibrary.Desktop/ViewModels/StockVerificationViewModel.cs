@@ -187,7 +187,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         {
             var remarks = _promptService.AskForText(
                 "Mark remaining copies as missing",
-                $"All {Summary.UnverifiedCount} copies that were not verified will be recorded as missing in this verification. The catalog does not change.",
+                $"{Summary.UnverifiedCount} copies were not verified. Those on loan are confirmed and the others are recorded as missing. The catalog does not change.",
                 "Remarks",
                 "Mark as missing",
                 isDangerous: true);

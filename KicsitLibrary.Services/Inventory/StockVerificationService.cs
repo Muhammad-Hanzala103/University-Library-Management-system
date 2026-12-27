@@ -111,16 +111,27 @@ public sealed class StockVerificationService(
     {
         if (!await CanManageAsync()) return Failure("The current user cannot update stock verification.");
         if (string.IsNullOrWhiteSpace(remarks)) return Failure("Remarks are required when marking unverified copies missing.");
+        var session = await context.StockVerificationSessions.FindAsync([sessionId], cancellationToken);
+        if (session == null) return Failure("Stock verification session was not found.");
+        if (session.Status == "Completed") return Failure("A completed stock verification session cannot be changed.");
         var entries = await context.StockVerificationEntries.Where(x => x.SessionId == sessionId && x.ActualStatus == null).ToListAsync(cancellationToken);
+        var onLoan = (await context.IssueRecords.Where(x => x.ReceiveRecord == null).Select(x => x.BookCopyId).ToListAsync(cancellationToken)).ToHashSet();
         var user = authenticationService.CurrentUser!;
+        var missing = 0;
         foreach (var entry in entries)
         {
-            entry.ActualStatus = BookStatus.Missing; entry.IsMismatch = entry.ExpectedStatus != BookStatus.Missing;
-            entry.VerificationRemarks = remarks.Trim(); entry.VerifiedAt = DateTime.UtcNow; entry.VerifiedByUserId = user.Id;
+            // Nobody can find these on a shelf: a member has the copy, or it was already recorded as away.
+            var isOnLoan = onLoan.Contains(entry.BookCopyId);
+            var isAway = entry.ExpectedStatus is BookStatus.Lost or BookStatus.Missing or BookStatus.UnderRepair or BookStatus.Deleted;
+            entry.ActualStatus = isOnLoan ? BookStatus.Issued : isAway ? entry.ExpectedStatus : BookStatus.Missing;
+            entry.IsMismatch = entry.ActualStatus != entry.ExpectedStatus;
+            entry.VerificationRemarks = isOnLoan ? "Confirmed by the open loan." : remarks.Trim();
+            entry.VerifiedAt = DateTime.UtcNow; entry.VerifiedByUserId = user.Id;
+            if (!isOnLoan && !isAway) missing++;
         }
-        AddLog("Unverified Stock Marked Missing", sessionId, $"Count={entries.Count};Remarks={Sanitize(remarks)}");
+        AddLog("Unverified Stock Marked Missing", sessionId, $"Count={missing};Remarks={Sanitize(remarks)}");
         await context.SaveChangesAsync(cancellationToken);
-        return new StockVerificationResult { Succeeded = true, Message = $"{entries.Count} unverified copy/copies marked Missing.", Summary = await GetStockVerificationSummaryAsync(sessionId, cancellationToken) };
+        return new StockVerificationResult { Succeeded = true, Message = $"{missing} copy(ies) recorded as missing. {entries.Count - missing} on loan or already away were confirmed.", Summary = await GetStockVerificationSummaryAsync(sessionId, cancellationToken) };
     }
 
     public async Task<StockVerificationResult> CompleteVerificationSessionAsync(int sessionId, string remarks, CancellationToken cancellationToken = default)

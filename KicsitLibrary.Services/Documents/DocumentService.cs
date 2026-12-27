@@ -100,7 +100,8 @@ public sealed class DocumentService(
         {
             return UploadFailure("Document type is required.");
         }
-        if (!IsKnownDocumentType(request.DocumentType))
+        var documentType = FindDocumentType(request.DocumentType);
+        if (documentType == null)
         {
             return UploadFailure("Document type is not supported.");
         }
@@ -136,7 +137,7 @@ public sealed class DocumentService(
         var upload = new DocumentUpload
         {
             DocumentTitle = request.DocumentTitle.Trim(),
-            DocumentType = request.DocumentType.Trim(),
+            DocumentType = documentType,
             VersionNumber = string.IsNullOrWhiteSpace(request.VersionNumber)
                 ? "1.0"
                 : request.VersionNumber.Trim(),
@@ -205,7 +206,8 @@ public sealed class DocumentService(
         }
         if (!string.IsNullOrWhiteSpace(filter.DocumentType))
         {
-            query = query.Where(item => item.DocumentType == filter.DocumentType);
+            var documentType = FindDocumentType(filter.DocumentType) ?? filter.DocumentType;
+            query = query.Where(item => item.DocumentType == documentType);
         }
         if (!string.IsNullOrWhiteSpace(filter.UploadedBy))
         {
@@ -615,8 +617,9 @@ public sealed class DocumentService(
             userRole.Role.RolePermissions.Any(rolePermission =>
                 rolePermission.Permission.Code == permissionCode)) == true;
 
-    private static bool IsKnownDocumentType(string documentType) =>
-        Enum.GetNames<DocumentType>().Contains(documentType, StringComparer.OrdinalIgnoreCase);
+    /// <summary>The exact name is stored, because the access rules compare it. Returns null for an unknown type.</summary>
+    private static string? FindDocumentType(string documentType) =>
+        Enum.GetNames<DocumentType>().FirstOrDefault(name => name.Equals(documentType.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private static DocumentListItem MapList(DocumentUpload item) =>
         new()

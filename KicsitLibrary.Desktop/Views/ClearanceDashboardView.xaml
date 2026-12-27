@@ -49,7 +49,7 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Binding="{Binding Member.Name, Mode=OneWay}" Header="Name" Width="*" MinWidth="140"/>
-                                <DataGridTextColumn Binding="{Binding Member.Detail, Mode=OneWay}" Header="Program or designation" Width="*" MinWidth="140"/>
+                                <DataGridTextColumn Binding="{Binding Member.Detail, Mode=OneWay}" Header="Program / post" Width="*" MinWidth="140"/>
                                 <DataGridTextColumn Binding="{Binding Member.Department, Mode=OneWay}" Header="Department" Width="*" MinWidth="130"/>
                                 <DataGridTemplateColumn Header="Status" Width="105" MinWidth="105" SortMemberPath="State">
                                     <DataGridTemplateColumn.CellTemplate>
@@ -79,7 +79,7 @@
                                     <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Unpaid fines">
                                         <TextBlock Text="{Binding CheckResult.PendingFineAmount, StringFormat='Rs. {0:N0}'}" Style="{StaticResource BaseTextBlockStyle}"/>
                                     </HeaderedContentControl>
-                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Damage cases">
+                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Damages">
                                         <TextBlock Text="{Binding CheckResult.LostOrDamagedCaseCount}" Style="{StaticResource BaseTextBlockStyle}"/>
                                     </HeaderedContentControl>
                                 </UniformGrid>
