@@ -145,7 +145,7 @@ public sealed class ImportService(
             .Select(item => new { item.RegistrationNumber, item.CNIC, item.Email, item.IsDeleted })
             .ToListAsync(cancellationToken);
         var numbers = existing.ToDictionary(item => item.RegistrationNumber, item => item.IsDeleted, StringComparer.OrdinalIgnoreCase);
-        var contacts = new UsedContacts(existing.Where(item => !item.IsDeleted).Select(item => (item.CNIC, item.Email)));
+        var contacts = new UsedContacts(existing.Where(item => !item.IsDeleted).Select(item => (item.CNIC, (string?)item.Email)));
         var inFile = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in file.Rows)
         {

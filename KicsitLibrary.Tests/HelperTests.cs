@@ -5,6 +5,7 @@ using KicsitLibrary.Desktop.Helpers;
 using KicsitLibrary.Desktop.Services;
 using KicsitLibrary.Services.Authentication;
 using KicsitLibrary.Services.Logging;
+using KicsitLibrary.Services.Runtime;
 
 namespace KicsitLibrary.Tests;
 
@@ -83,6 +84,30 @@ public sealed class HelperTests
     [Fact]
     public void LogSanitizer_KeepsOrdinaryText() =>
         Assert.Equal("Book ACC-00001 was returned.", LogSanitizer.Clean("Book ACC-00001 was returned."));
+
+    // ------------------------------------------------------------ place of the database
+    [Fact]
+    public void Database_LiesBesideTheProgram_UnlessThatFolderCannotBeWritten()
+    {
+        var folder = Directory.CreateTempSubdirectory("kicsit-path-").FullName;
+        try
+        {
+            var userData = Path.Combine(folder, "user");
+            Assert.Equal(Path.Combine(folder, "a.db"), StartupDatabasePathResolver.ResolveRelativePath("a.db", folder, userData));
+            Assert.Empty(Directory.GetFiles(folder));
+
+            // A folder below a file can never be created, like a program folder without write access.
+            var file = Path.Combine(folder, "file");
+            File.WriteAllText(file, string.Empty);
+            Assert.Equal(
+                Path.Combine(userData, "a.db"),
+                StartupDatabasePathResolver.ResolveRelativePath("a.db", Path.Combine(file, "program"), userData));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
 
     // ------------------------------------------------------------ Google identity
     [Fact]

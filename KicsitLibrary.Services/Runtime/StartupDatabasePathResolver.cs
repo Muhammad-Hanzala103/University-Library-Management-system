@@ -27,7 +27,7 @@ public static class StartupDatabasePathResolver
 
         var configuredPath = Path.IsPathRooted(builder.DataSource)
             ? Path.GetFullPath(builder.DataSource)
-            : Path.GetFullPath(Path.Combine(baseDirectory, builder.DataSource));
+            : ResolveRelativePath(builder.DataSource, baseDirectory);
         var selectedPath = ResolveReleasePathIfEnabled(configuredPath);
         var databaseDirectory = Path.GetDirectoryName(selectedPath);
         if (!string.IsNullOrWhiteSpace(databaseDirectory))
@@ -37,6 +37,45 @@ public static class StartupDatabasePathResolver
 
         builder.DataSource = selectedPath;
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// The database normally lies beside the program. A new installation in a folder without write access, such as
+    /// Program Files, keeps it in the application data folder of the Windows user instead.
+    /// </summary>
+    internal static string ResolveRelativePath(string dataSource, string baseDirectory, string? userDataDirectory = null)
+    {
+        var besideProgram = Path.GetFullPath(Path.Combine(baseDirectory, dataSource));
+        if (File.Exists(besideProgram) || CanWrite(Path.GetDirectoryName(besideProgram)!))
+        {
+            return besideProgram;
+        }
+
+        return Path.GetFullPath(Path.Combine(
+            userDataDirectory ?? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                ProductBrand.Name),
+            Path.GetFileName(dataSource)));
+    }
+
+    private static bool CanWrite(string directory)
+    {
+        try
+        {
+            Directory.CreateDirectory(directory);
+            using var probe = new FileStream(
+                Path.Combine(directory, $".write-test-{Guid.NewGuid():N}"),
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                1,
+                FileOptions.DeleteOnClose);
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            return false;
+        }
     }
 
     public static string ResolveReleasePathFromSettings(

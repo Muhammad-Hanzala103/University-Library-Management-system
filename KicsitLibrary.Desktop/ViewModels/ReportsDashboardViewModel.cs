@@ -189,10 +189,10 @@ public partial class ReportsDashboardViewModel : PageViewModel, INavigationTarge
 
         Result = null;
         ExportedFile = string.Empty;
-        Result = await _reportService.GenerateAsync(
-            report.Key,
-            filters,
-            _authenticationService.CurrentUser?.FullName ?? string.Empty);
+
+        // A long report must not freeze the window.
+        var userName = _authenticationService.CurrentUser?.FullName ?? string.Empty;
+        Result = await Task.Run(() => _reportService.GenerateAsync(report.Key, filters, userName));
     }, "The report could not be created.");
 
     [RelayCommand]

@@ -10,6 +10,7 @@ namespace KicsitLibrary.Services.Catalog
 {
     public class BookMetadataService : IBookMetadataService
     {
+        private static readonly TimeSpan ServiceTimeout = TimeSpan.FromSeconds(12);
         private readonly HttpClient _httpClient;
 
         public BookMetadataService(HttpClient httpClient)
@@ -29,51 +30,41 @@ namespace KicsitLibrary.Services.Catalog
                 return null;
             }
 
-            var cleanIsbn = new string(isbn.Where(char.IsDigit).ToArray());
-            if (cleanIsbn.Length != 10 && cleanIsbn.Length != 13)
+            // The last character of an ISBN with 10 characters can be an X.
+            var cleanIsbn = string.Concat(isbn.Where(char.IsAsciiLetterOrDigit)).ToUpperInvariant();
+            var hasAnswer = false;
+            foreach (var fetch in new Func<string, CancellationToken, Task<BookMetadataResult?>>[] { FetchFromGoogleBooksAsync, FetchFromOpenLibraryAsync })
             {
-                cleanIsbn = isbn.Trim();
-            }
-
-            try
-            {
-                var googleResult = await FetchFromGoogleBooksAsync(cleanIsbn);
-                if (googleResult != null)
+                using var timeout = new CancellationTokenSource(ServiceTimeout);
+                try
                 {
-                    return googleResult;
+                    if (await fetch(cleanIsbn, timeout.Token) is { } result)
+                    {
+                        return result;
+                    }
+
+                    hasAnswer = true;
+                }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or
+                                               InvalidOperationException or KeyNotFoundException)
+                {
+                    // This service is unreachable, over its daily limit or answers something unexpected. The next one is asked.
                 }
             }
-            catch
-            {
-                // Fallback on failure
-            }
 
-            try
-            {
-                var openLibraryResult = await FetchFromOpenLibraryAsync(cleanIsbn);
-                if (openLibraryResult != null)
-                {
-                    return openLibraryResult;
-                }
-            }
-            catch
-            {
-                // Fail silently
-            }
-
-            return null;
+            return hasAnswer
+                ? null
+                : throw new InvalidOperationException(
+                    "The online book services did not answer. Check the internet connection, or type the details yourself.");
         }
 
-        private async Task<BookMetadataResult?> FetchFromGoogleBooksAsync(string isbn)
+        private async Task<BookMetadataResult?> FetchFromGoogleBooksAsync(string isbn, CancellationToken cancellationToken)
         {
             var url = $"https://www.googleapis.com/books/v1/volumes?q=isbn:{isbn}";
-            var response = await _httpClient.GetAsync(url);
-            if (!response.IsSuccessStatusCode)
-            {
-                return null;
-            }
+            var response = await _httpClient.GetAsync(url, cancellationToken);
+            response.EnsureSuccessStatusCode();
 
-            var json = await response.Content.ReadAsStringAsync();
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
 
@@ -150,17 +141,14 @@ namespace KicsitLibrary.Services.Catalog
             return result;
         }
 
-        private async Task<BookMetadataResult?> FetchFromOpenLibraryAsync(string isbn)
+        private async Task<BookMetadataResult?> FetchFromOpenLibraryAsync(string isbn, CancellationToken cancellationToken)
         {
             var bibKey = $"ISBN:{isbn}";
             var url = $"https://openlibrary.org/api/books?bibkeys={bibKey}&format=json&jscmd=data";
-            var response = await _httpClient.GetAsync(url);
-            if (!response.IsSuccessStatusCode)
-            {
-                return null;
-            }
+            var response = await _httpClient.GetAsync(url, cancellationToken);
+            response.EnsureSuccessStatusCode();
 
-            var json = await response.Content.ReadAsStringAsync();
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
 

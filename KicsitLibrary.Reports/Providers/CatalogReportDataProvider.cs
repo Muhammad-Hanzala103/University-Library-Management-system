@@ -57,17 +57,35 @@ namespace KicsitLibrary.Reports.Providers
             string generatedBy,
             CancellationToken cancellationToken = default)
         {
-            var copies = await Context.BookCopies
+            // Titles are read once and shared by their copies.
+            var books = await Context.BookMasters
                 .AsNoTracking()
-                .Include(copy => copy.BookMaster)
-                    .ThenInclude(book => book.BookAuthors)
-                    .ThenInclude(bookAuthor => bookAuthor.Author)
-                .Include(copy => copy.BookMaster.Publisher)
-                .Include(copy => copy.BookMaster.Category)
-                .Include(copy => copy.BookMaster.DepartmentCategory)
-                .Include(copy => copy.BookMaster.LiteratureCategory)
-                .OrderBy(copy => copy.AccessionNumber)
-                .ToListAsync(cancellationToken);
+                .Select(book => new
+                {
+                    book.Id,
+                    book.Title,
+                    book.ISBN,
+                    book.ISSN,
+                    Publisher = book.Publisher.Name,
+                    Category = book.Category.Name,
+                    Department = book.DepartmentCategory.Name,
+                    LiteratureCategory = book.LiteratureCategory.Name
+                })
+                .ToDictionaryAsync(book => book.Id, cancellationToken);
+            var authors = (await Context.BookAuthors
+                    .AsNoTracking()
+                    .Select(item => new { item.BookMasterId, item.Author.Name })
+                    .ToListAsync(cancellationToken))
+                .Where(item => !string.IsNullOrEmpty(item.Name))
+                .GroupBy(item => item.BookMasterId)
+                .ToDictionary(group => group.Key, group => group.Select(item => item.Name).Order().ToArray());
+            var copies = (await Context.BookCopies
+                    .AsNoTracking()
+                    .OrderBy(copy => copy.AccessionNumber)
+                    .Select(copy => new { copy.BookMasterId, copy.AccessionNumber, copy.AvailabilityStatus, copy.RackNumber, copy.ShelfNumber })
+                    .ToListAsync(cancellationToken))
+                .Where(copy => books.ContainsKey(copy.BookMasterId))
+                .Select(copy => (Copy: copy, Book: books[copy.BookMasterId], Authors: authors.GetValueOrDefault(copy.BookMasterId, [])));
 
             var search = FilterReader.Text(filters, ReportFilterKeys.SearchText);
             var category = FilterReader.Text(filters, ReportFilterKeys.Category);
@@ -77,31 +95,29 @@ namespace KicsitLibrary.Reports.Providers
             var author = FilterReader.Text(filters, ReportFilterKeys.Author);
             var publisher = FilterReader.Text(filters, ReportFilterKeys.Publisher);
 
-            var filtered = copies.Where(copy =>
-                Matches(search, copy.AccessionNumber, copy.BookMaster.Title, copy.BookMaster.ISBN, copy.BookMaster.ISSN) &&
-                MatchesExact(category, copy.BookMaster.Category?.Name) &&
-                MatchesExact(department, copy.BookMaster.DepartmentCategory?.Name) &&
-                MatchesExact(literature, copy.BookMaster.LiteratureCategory?.Name) &&
-                MatchesExact(status, copy.AvailabilityStatus.ToString()) &&
-                Matches(author, copy.BookMaster.BookAuthors.Select(item => item.Author?.Name).Where(n => n != null).ToArray()) &&
-                Matches(publisher, copy.BookMaster.Publisher?.Name));
-
-            var rows = filtered.Select(copy => Row(
-                ("AccessionNumber", copy.AccessionNumber),
-                ("Title", copy.BookMaster.Title),
-                ("Author", string.Join(", ", copy.BookMaster.BookAuthors
-                    .Select(item => item.Author?.Name)
-                    .Where(name => !string.IsNullOrEmpty(name))
-                    .OrderBy(name => name))),
-                ("Publisher", copy.BookMaster.Publisher?.Name ?? string.Empty),
-                ("Category", copy.BookMaster.Category?.Name ?? string.Empty),
-                ("Department", copy.BookMaster.DepartmentCategory?.Name ?? string.Empty),
-                ("LiteratureCategory", copy.BookMaster.LiteratureCategory?.Name ?? string.Empty),
-                ("ISBN", copy.BookMaster.ISBN),
-                ("ISSN", copy.BookMaster.ISSN),
-                ("Status", copy.AvailabilityStatus.ToString()),
-                ("Rack", copy.RackNumber),
-                ("Shelf", copy.ShelfNumber))).ToList();
+            var rows = copies
+                .Where(item =>
+                    Matches(search, item.Copy.AccessionNumber, item.Book.Title, item.Book.ISBN, item.Book.ISSN) &&
+                    MatchesExact(category, item.Book.Category) &&
+                    MatchesExact(department, item.Book.Department) &&
+                    MatchesExact(literature, item.Book.LiteratureCategory) &&
+                    MatchesExact(status, item.Copy.AvailabilityStatus.ToString()) &&
+                    Matches(author, item.Authors) &&
+                    Matches(publisher, item.Book.Publisher))
+                .Select(item => Row(
+                    ("AccessionNumber", item.Copy.AccessionNumber),
+                    ("Title", item.Book.Title),
+                    ("Author", string.Join(", ", item.Authors)),
+                    ("Publisher", item.Book.Publisher ?? string.Empty),
+                    ("Category", item.Book.Category ?? string.Empty),
+                    ("Department", item.Book.Department ?? string.Empty),
+                    ("LiteratureCategory", item.Book.LiteratureCategory ?? string.Empty),
+                    ("ISBN", item.Book.ISBN),
+                    ("ISSN", item.Book.ISSN),
+                    ("Status", item.Copy.AvailabilityStatus.ToString()),
+                    ("Rack", item.Copy.RackNumber),
+                    ("Shelf", item.Copy.ShelfNumber)))
+                .ToList();
 
             return await CreateResultAsync(
                 filters,

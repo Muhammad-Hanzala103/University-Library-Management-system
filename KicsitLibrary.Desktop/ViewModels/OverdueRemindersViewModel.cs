@@ -89,7 +89,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         partial void OnMinimumFineChanged(string value) => ApplyFilters();
         partial void OnDueFromChanged(DateTime? value) => ApplyFilters();
         partial void OnDueToChanged(DateTime? value) => ApplyFilters();
-        partial void OnShowReturnedChanged(bool value) => ApplyFilters();
+        partial void OnShowReturnedChanged(bool value) => _ = RefreshAsync();
 
         // ==========================================
         // SCHEDULER
@@ -220,7 +220,12 @@ namespace KicsitLibrary.Desktop.ViewModels
         private async Task LoadAsync()
         {
             var selectedId = SelectedItem?.IssueRecordId;
-            _allItems = await _overdueService.GetOverdueItemsAsync();
+
+            // Late returns pile up over the years, so they are read only when someone asks for them.
+            var includeReturned = ShowReturned;
+            _allItems = await Task.Run(() => includeReturned
+                ? _overdueService.GetOverdueItemsAsync()
+                : _overdueService.GetOpenOverdueItemsAsync());
             var department = SelectedDepartment;
             Departments.Clear();
             foreach (var name in _allItems.Select(item => item.Department).Where(name => name.Length > 0).Distinct().Order().Prepend(MemberOptions.Any))

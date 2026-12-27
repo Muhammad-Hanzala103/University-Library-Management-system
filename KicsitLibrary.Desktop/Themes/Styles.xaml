@@ -84,6 +84,12 @@
         <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="TextAlignment" Value="Center"/>
         <Setter Property="Margin" Value="24"/>
+        <Style.Triggers>
+            <!-- A list that is still loading must not say that it is empty. -->
+            <DataTrigger Binding="{Binding IsBusy, FallbackValue=False}" Value="True">
+                <Setter Property="Opacity" Value="0"/>
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
     <Style x:Key="ValidationMessageStyle" TargetType="TextBlock" BasedOn="{StaticResource BaseTextBlockStyle}">
         <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>

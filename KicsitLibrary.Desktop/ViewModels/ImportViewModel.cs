@@ -180,7 +180,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                     FilePath = FilePath.Trim().Trim('"'),
                     CreateMissingCategories = IsBooks && CreateMissingCategories
                 };
-                var result = await _importService.CheckAsync(request);
+                var result = await Task.Run(() => _importService.CheckAsync(request));
                 if (result.Succeeded)
                 {
                     _checkedRequest = request;
@@ -205,7 +205,8 @@ namespace KicsitLibrary.Desktop.ViewModels
 
             await RunAsync(async () =>
             {
-                var result = await _importService.ImportAsync(request, _authService.RequireUserId());
+                var userId = _authService.RequireUserId();
+                var result = await Task.Run(() => _importService.ImportAsync(request, userId));
                 if (result.Succeeded)
                 {
                     // The same file must be checked again before it can be imported once more.
