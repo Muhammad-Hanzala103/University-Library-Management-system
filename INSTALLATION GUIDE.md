@@ -1,49 +1,63 @@
 # Installation Guide - Ilm o Kutub System
 
-This guide outlines prerequisites, deployment procedures, and configurations to run the **Ilm o Kutub System** in development or production.
+How to put the application on the library computer. It is made for **one computer at a time**: several computers cannot work with the same database.
 
 ---
 
-## 1. Prerequisites
-Before installing, ensure target systems meet the following:
-* **Operating System**: Windows 10 or Windows 11 (64-bit).
-* **Framework Runtime**: .NET 8.0 Desktop Runtime (win-x64) installed.
-* **Database Driver**: SQLite Core libraries (automatically packaged with the executable).
+## 1. Requirements
+* Windows 10 or Windows 11, 64 bit.
+* About 250 MB of free space for the program, plus space for backups.
+* Nothing else when the package was made with `-SelfContained`. Otherwise the .NET 8 Desktop Runtime (x64) must be installed.
 
 ---
 
-## 2. Portable Publish Method
-Portable publish is the easiest way to run the application for demonstration and review:
-1. Extract the published ZIP package (or navigate to the publish directory compiled via build tools).
-2. Ensure `appsettings.json` is located in the same directory as the executable.
-3. Double-click `KicsitLibrary.Desktop.exe` to launch the application.
-
-*To compile a fresh portable publish package locally, run the deployment smoke test script:*
+## 2. Create the Package
+Run this in the repository folder on the development computer. It builds the solution, runs all tests and stops if one of them fails.
 ```powershell
-powershell -ExecutionPolicy Bypass ./scripts/deployment_smoke_test.ps1
+powershell -ExecutionPolicy Bypass ./scripts/deployment_smoke_test.ps1 -SelfContained -Zip
 ```
-The output binaries will be packaged into: `artifacts/deployment-smoke/publish/`.
+The result is `artifacts/deployment-smoke/publish.zip`.
 
 ---
 
-## 3. ClickOnce Intranet Rollout Method
-For institutional production rollout, deployment is automated using ClickOnce:
-1. Open the solution in **Visual Studio 2022**.
-2. Right-click **KicsitLibrary.Desktop** and select **Publish**.
-3. Choose the **ClickOnce** profile.
-4. Set the **Publish Location** to a local staging folder and the **Install Location** to the target university file share (e.g. `\\fileserver\Ilm-o-Kutub\`).
-5. Choose **Sign Manifests** and select the university code-signing certificate.
-6. Under **Updates**, select *Before the application starts*.
-7. Publish the application and copy files to the shared folder. Users can run `setup.exe` to install.
+## 3. Install
+1. Extract the ZIP file into a normal folder such as `D:\Library`.
+2. Start `KicsitLibrary.Desktop.exe`. The program is not signed, so Windows may show a warning the first time. Choose **More info** and **Run anyway**.
+3. The first start creates an empty database with the built in accounts. Their first passwords are defined in `DbSeeder.cs` and are given out privately.
+4. **Change the password of every built in account**, or deactivate the accounts nobody uses, in **User Management**.
+5. Check **Settings**: institution and library name, loan period, limits, renewals and fine per day.
+6. Use **Import from Excel** to add books and members. Save the template there, try ten rows first, and then import the full file.
+7. Turn on automatic backups in **Backup**, and copy the backups to another drive regularly.
+
+Email is optional. Enter the SMTP details in **Settings** and use **Send Test Email**. Gmail needs an app password.
 
 ---
 
-## 4. Runtime Storage & Data Mappings
-The system protects user data by keeping it out of the installation directory (which may be read-only under `C:\Program Files`):
-* **Active Database**: Relocates to `%LOCALAPPDATA%\Ilm-o-Kutub System\KicsitLibrary.db` when `UseReleaseDataRoot=True` is configured in `appsettings.json`.
-* **Backups Folder**: Defaults to `%USERPROFILE%\Documents\Ilm-o-Kutub Backups\`.
-* **Report Exports**: Saved under `%USERPROFILE%\Documents\Ilm-o-Kutub Reports\`.
-* **Clearance Certificates**: Exported to `%USERPROFILE%\Documents\Ilm-o-Kutub Certificates\`.
+## 4. Where the Data Is
+
+| Data | Place |
+|---|---|
+| Database | `KicsitLibrary.db` beside the program |
+| Database, if the program folder cannot be written (for example `C:\Program Files`) | `%LOCALAPPDATA%\Ilm-o-Kutub System\` |
+| Backups, reports, certificates | `Ilm-o-Kutub Backups`, `Ilm-o-Kutub Reports` and `Ilm-o-Kutub Certificates` in Documents |
+| Uploaded documents | `Documents\Ilm-o-Kutub System\Documents` |
+| Log files | `%LOCALAPPDATA%\Ilm-o-Kutub System\Logs` |
+
+`%LOCALAPPDATA%` belongs to one Windows account. With the program in `C:\Program Files`, every Windows account would get its own database. Prefer a folder such as `D:\Library`, or always use the same Windows account.
 
 > [!CAUTION]
-> Do NOT manually delete `KicsitLibrary.db`, `-wal`, or `-shm` files. Database restores stage files side-by-side; closing the application and launching it again is required to apply the restored database cleanly.
+> Never delete `KicsitLibrary.db` or a `-wal`, `-shm` or `-journal` file beside it.
+
+---
+
+## 5. Update to a New Version
+1. Create a backup in the application and close it.
+2. Copy the files of the new package over the old ones. The package holds no database, so the data stays.
+3. Start the application. An older database is upgraded automatically after a copy was saved in the `SchemaBackups` folder beside it.
+
+---
+
+## 6. Move to Another Computer
+Create a backup on the old computer, install the program on the new one, and use **Restore**. Close the application and start it again to finish.
+
+Passwords for SMTP and other services are encrypted for the old computer. Enter them again in **Settings**.

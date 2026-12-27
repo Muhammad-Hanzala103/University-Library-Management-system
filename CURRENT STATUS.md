@@ -1,5 +1,7 @@
 # Current Project Status
 
+> This is the log of the earlier development phases. File names, test counts and limits below belong to that time. The present state is in `README.md` and `KNOWN ISSUES.md`.
+
 This document catalogs all implemented and pending files, services, entities, ViewModels, and views inside Ilm-o-Kutub System.
 
 ---
@@ -455,11 +457,4 @@ gh repo rename Ilm-o-Kutub-System --repo OWNER/CURRENT_REPOSITORY
 
 ## 3. Pending Components
 
-- **Views & ViewModels**:
-  - None. Settings management UI (Priority 10A) is completed.
-- **Services**:
-  - Supabase sync and deployment remain pending.
-- **Final Release Documentation**:
-  - Generate a complete professional repository-root `README.md` at final release so GitHub displays the project overview on the repository front page.
-  - The final README must include the project title, overview, key features, technology stack, architecture, screenshots placeholder, installation guide, database setup, default login accounts, build and test commands, release notes, known limitations, future improvements, contributors, and license placeholder.
-  - The project is still under active development, so the final `README.md` will be generated only after all main modules, testing, deployment, and release packaging are complete.
+See `KNOWN ISSUES.md`.

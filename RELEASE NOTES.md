@@ -1,5 +1,14 @@
 # Release Notes - Ilm o Kutub System
 
+## Next Version (not released)
+
+* **New**: Loan renewal, import from Excel or CSV, barcode labels, account requests with approval, two factor sign in, password reset by email, visitor feedback, stock verification rules for loaned copies.
+* **Corrected**: Restore is really applied at startup, reservations and fines are processed in the background, emails are shown as sent only when the mail server accepted them, members who returned their material get no reminders.
+* **Changed**: New design, SMTP password encrypted, Urdu in PDF reports, automatic upgrade of older databases, much faster lists in large libraries.
+* **Before release**: Check on a real Windows computer. See `KNOWN ISSUES.md`.
+
+---
+
 ## Version 1.0.0 (Internal Demo Build)
 **Release Date**: June 10, 2026  
 **Build Target**: net8.0-windows  

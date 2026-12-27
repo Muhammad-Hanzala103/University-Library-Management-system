@@ -19,7 +19,7 @@ This checklist must be reviewed and completed **before** any public GitHub push,
 - [ ] **Masking in Exports**: SMTP password is excluded from settings export snapshots.
 - [ ] **Masking in Activity Logs**: SMTP password changes are logged with masked values only.
 - [ ] **Masking in Backup Metadata**: SMTP password is excluded from backup and restore sidecar metadata.
-- [ ] **Storage Note**: SMTP password is stored as plaintext in the local SQLite `SystemSettings` table. Encrypted storage via Windows DPAPI is planned but deferred.
+- [ ] **Storage**: SMTP and service passwords are encrypted in `SystemSettings` with Windows DPAPI for this computer. The rest of the database is not encrypted.
 
 ---
 
