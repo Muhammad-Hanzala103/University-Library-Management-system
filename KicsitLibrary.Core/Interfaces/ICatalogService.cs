@@ -78,5 +78,8 @@ namespace KicsitLibrary.Core.Interfaces
         Task DeleteCopyAsync(int id, string reason, int userId);
         Task<bool> IsAccessionNumberDuplicateAsync(string accessionNumber, int? excludeCopyId = null);
         Task<string> AutoGenerateAccessionNumberAsync();
+
+        /// <summary>Copies for label printing, by accession number range and by the day they were added.</summary>
+        Task<IReadOnlyList<BookCopy>> GetCopiesForLabelsAsync(string? from, string? to, DateTime? addedSince);
     }
 }

@@ -119,7 +119,10 @@
                         <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Remarks" Margin="0,0,0,12">
                             <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}"/>
                         </HeaderedContentControl>
-                        <Button Content="Add Copy" Command="{Binding AddCopyCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0"/>
+                        <WrapPanel>
+                            <Button Content="Add Copy" Command="{Binding AddCopyCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
+                            <Button Content="Print Labels" Command="{Binding PrintLabelsCommand}" ToolTip="Print a barcode label for every copy of this title." Margin="0,0,8,8"/>
+                        </WrapPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Border>

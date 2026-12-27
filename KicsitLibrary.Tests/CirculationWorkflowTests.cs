@@ -225,4 +225,89 @@ public sealed class CirculationWorkflowTests
         Assert.NotNull(status.LastRunAt);
         Assert.True(status.NextRunAt > status.LastRunAt);
     }
+
+    // ------------------------------------------------------------ renewals
+    private static async Task<(LibraryServices Library, Student Student, IssueRecord Issue)> LoanAsync(int daysUntilDue)
+    {
+        var library = await LibraryServices.CreateAsync(withEmail: false);
+        await library.LoginAsync("librarian");
+        var student = await library.AddStudentAsync("232201020");
+        await library.AddTitleAsync("Renewed", "RN-1");
+        var issue = await library.Get<ICirculationService>().IssueBookAsync("RN-1", student.Id, MemberType.Student, 1);
+        await SetDueAsync(library, issue.Id, daysUntilDue);
+        return (library, student, issue);
+    }
+
+    private static async Task SetDueAsync(LibraryServices library, int issueId, int days)
+    {
+        var due = DateTime.UtcNow.AddDays(days);
+        await library.Fresh().IssueRecords.Where(item => item.Id == issueId)
+            .ExecuteUpdateAsync(item => item.SetProperty(record => record.ExpectedReturnDate, due));
+    }
+
+    private static async Task<IssueRecord> RenewAsync(LibraryServices library, int issueId)
+    {
+        // Every page of the application has its own context.
+        await using var scope = library.NewScope();
+        return await scope.ServiceProvider.GetRequiredService<ICirculationService>().RenewBookAsync(issueId, 1);
+    }
+
+    [Fact]
+    public async Task Renewal_StartsANewPeriod_UntilTheLimitIsReached()
+    {
+        var (library, _, issue) = await LoanAsync(1);
+        await using var owner = library;
+
+        var renewed = await RenewAsync(library, issue.Id);
+        Assert.Equal(1, renewed.RenewalCount);
+        Assert.Equal(DateTime.Today.AddDays(14), renewed.ExpectedReturnDate.ToLocalTime().Date);
+        Assert.Contains("full loan period", (await Assert.ThrowsAsync<InvalidOperationException>(() => RenewAsync(library, issue.Id))).Message);
+
+        await SetDueAsync(library, issue.Id, 1);
+        await RenewAsync(library, issue.Id);
+        await SetDueAsync(library, issue.Id, 1);
+        Assert.Contains("limit", (await Assert.ThrowsAsync<InvalidOperationException>(() => RenewAsync(library, issue.Id))).Message);
+        Assert.Equal(2, (await library.Fresh().IssueRecords.SingleAsync()).RenewalCount);
+        Assert.Equal(2, await library.Fresh().ActivityLogs.CountAsync(item => item.Action == "Book Renewal"));
+    }
+
+    [Fact]
+    public async Task Renewal_IsRefused_WhenOverdue_Reserved_Returned_OrTurnedOff()
+    {
+        var (library, _, issue) = await LoanAsync(-2);
+        await using var owner = library;
+        Assert.Contains("overdue", (await Assert.ThrowsAsync<InvalidOperationException>(() => RenewAsync(library, issue.Id))).Message);
+
+        await SetDueAsync(library, issue.Id, 1);
+        var other = await library.AddStudentAsync("232201021", "other@test.invalid");
+        var bookId = await library.Fresh().BookMasters.Select(item => item.Id).SingleAsync();
+        var waiting = new Reservation
+        {
+            ReservationNumber = "RES-1", BookMasterId = bookId, StudentId = other.Id, MemberType = MemberType.Student,
+            Status = ReservationStatus.Pending, ReservationDate = DateTime.UtcNow, ExpiryDate = DateTime.UtcNow.AddDays(9)
+        };
+        library.Fresh().Reservations.Add(waiting);
+        await library.Database.Context.SaveChangesAsync();
+        Assert.Contains("waiting", (await Assert.ThrowsAsync<InvalidOperationException>(() => RenewAsync(library, issue.Id))).Message);
+
+        await library.Fresh().Reservations.ExecuteUpdateAsync(item => item.SetProperty(record => record.Status, ReservationStatus.Cancelled));
+        await library.SetAsync("MaximumRenewals", "0");
+        Assert.Contains("turned off", (await Assert.ThrowsAsync<InvalidOperationException>(() => RenewAsync(library, issue.Id))).Message);
+
+        await library.Get<ICirculationService>().ReceiveBookAsync("RN-1", "Normal", 0, null, null, 1);
+        Assert.Contains("no longer open", (await Assert.ThrowsAsync<InvalidOperationException>(() => RenewAsync(library, issue.Id))).Message);
+    }
+
+    [Fact]
+    public async Task AnOlderBarcodeSticker_FindsTheCopyAndItsLoan()
+    {
+        var (library, student, _) = await LoanAsync(5);
+        await using var owner = library;
+        await library.Fresh().BookCopies.ExecuteUpdateAsync(item => item.SetProperty(copy => copy.Barcode, "8901234"));
+
+        var circulation = library.Get<ICirculationService>();
+        Assert.Equal("RN-1", (await circulation.GetCopyDetailsForCirculationAsync("8901234"))!.AccessionNumber);
+        Assert.Equal(student.Id, (await circulation.GetActiveIssueAsync("8901234"))!.StudentId);
+        Assert.Null(await circulation.GetActiveIssueAsync("0000"));
+    }
 }

@@ -189,10 +189,10 @@ namespace KicsitLibrary.Desktop
     public class ToneConverter : MarkupExtension, IValueConverter
     {
         private static readonly string[] Danger =
-            ["overdue", "late", "unpaid", "failed", "lost", "missing", "rejected", "deactivated", "criticalfailure", "danger", "mismatch"];
+            ["overdue", "late", "unpaid", "failed", "lost", "missing", "rejected", "deactivated", "criticalfailure", "danger", "mismatch", "problem"];
 
         private static readonly string[] Success =
-            ["available", "paid", "sent", "completed", "cleared", "approved", "active", "closed", "passed", "returned", "readyforpickup", "success"];
+            ["available", "paid", "sent", "completed", "cleared", "approved", "active", "closed", "passed", "returned", "readyforpickup", "ready", "success"];
 
         private static readonly string[] Warning =
             ["pending", "partial", "queued", "damaged", "reserved", "expired", "retrypending", "smtpnotconfigured", "underreview",

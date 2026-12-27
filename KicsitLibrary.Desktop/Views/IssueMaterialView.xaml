@@ -198,12 +198,21 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Binding="{Binding Title, Mode=OneWay}" Header="Title" Width="*" MinWidth="140"/>
-                                    <DataGridTextColumn Binding="{Binding DueOn, Mode=OneWay, StringFormat='{}{0:dd-MMM-yyyy}'}" Header="Due" Width="115" MinWidth="115"/>
-                                    <DataGridTemplateColumn Header="State" Width="150" MinWidth="150" SortMemberPath="State">
+                                    <DataGridTextColumn Binding="{Binding Title, Mode=OneWay}" Header="Title" Width="*" MinWidth="105"/>
+                                    <DataGridTextColumn Binding="{Binding DueOn, Mode=OneWay, StringFormat='{}{0:dd-MMM-yyyy}'}" Header="Due" Width="110" MinWidth="110"/>
+                                    <DataGridTemplateColumn Header="State" Width="140" MinWidth="140" SortMemberPath="State">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding State, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="" Width="80" MinWidth="80">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Content="Renew" Style="{StaticResource LinkButton}" Margin="0,0,6,0" Command="{Binding DataContext.RenewLoanCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" ToolTip="Start a new loan period today."/>
+                                                </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>

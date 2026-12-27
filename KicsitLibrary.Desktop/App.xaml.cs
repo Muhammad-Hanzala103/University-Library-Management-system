@@ -30,6 +30,7 @@ using KicsitLibrary.Services.Clearance;
 using KicsitLibrary.Services.Reservations;
 using KicsitLibrary.Core.Models;
 using KicsitLibrary.Services.Auditing;
+using KicsitLibrary.Services.Import;
 using KicsitLibrary.Services.Inventory;
 using KicsitLibrary.Services.Backup;
 using KicsitLibrary.Services.Restore;
@@ -145,6 +146,7 @@ namespace KicsitLibrary.Desktop
                     services.AddScoped<IBookMetadataService, BookMetadataService>();
                     services.AddScoped<IDashboardService, DashboardService>();
                     services.AddScoped<ICatalogService, CatalogService>();
+                    services.AddScoped<IImportService, ImportService>();
                     services.AddScoped<IConsumerService, ConsumerService>();
                     services.AddScoped<ICirculationService, CirculationService>();
                     services.AddScoped<IEmailSettingsService, EmailSettingsService>();
@@ -234,6 +236,7 @@ namespace KicsitLibrary.Desktop
                     services.AddTransient<ActivityLogsViewModel>();
                     services.AddTransient<AuditRecordsViewModel>();
                     services.AddTransient<InventoryManagementViewModel>();
+                    services.AddTransient<ImportViewModel>();
                     services.AddTransient<StockVerificationViewModel>();
                     services.AddTransient<BackupManagementViewModel>();
                     services.AddTransient<RestoreManagementViewModel>();

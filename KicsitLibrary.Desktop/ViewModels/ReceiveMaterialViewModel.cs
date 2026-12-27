@@ -23,6 +23,9 @@ namespace KicsitLibrary.Desktop.ViewModels
         private readonly IRecordDetailsService _recordService;
         private readonly IUserPromptService _promptService;
         private IReadOnlyList<SlipLine>? _lastSlip;
+        private bool _mayIssue;
+
+        private string _lastSlipTitle = "Return Slip";
 
         public ObservableCollection<PendingReturnItemViewModel> PendingReturns { get; } = [];
         public ObservableCollection<string> PaymentModes { get; } = [PayNow, PayLater];
@@ -31,6 +34,7 @@ namespace KicsitLibrary.Desktop.ViewModels
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HasSelectedItem))]
+        [NotifyPropertyChangedFor(nameof(CanRenew))]
         private PendingReturnItemViewModel? _selectedItem;
 
         [ObservableProperty]
@@ -51,6 +55,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         private bool _hasSlip;
 
         public bool HasSelectedItem => SelectedItem != null;
+        public bool CanRenew => SelectedItem != null && _mayIssue;
         public bool HasItems => PendingReturns.Count > 0;
         public bool HasFine => TotalFine > 0;
         public bool IsPayNow => PaymentMode == PayNow;
@@ -77,6 +82,9 @@ namespace KicsitLibrary.Desktop.ViewModels
             {
                 PaymentModes.Add(Waive);
             }
+
+            _mayIssue = await _permissionService.HasAnyAsync(Permissions.IssueBook);
+            OnPropertyChanged(nameof(CanRenew));
         }, "Your permissions could not be read.");
 
         private void ListChanged()
@@ -143,6 +151,39 @@ namespace KicsitLibrary.Desktop.ViewModels
             {
                 _recordService.OpenMemberProfile(SelectedItem.BorrowerId, SelectedItem.Issue.MemberType);
             }
+        }
+
+        /// <summary>The member keeps the material for a new loan period instead of returning it.</summary>
+        [RelayCommand]
+        private async Task RenewLoanAsync()
+        {
+            if (SelectedItem is not { } item ||
+                !_promptService.Confirm("Renew loan", $"Give {item.BorrowerName} a new loan period for {item.AccessionNumber}, starting today?", "Renew loan"))
+            {
+                return;
+            }
+
+            await RunAsync(async () =>
+            {
+                var renewed = await _circulationService.RenewBookAsync(item.Issue.Id, _authService.RequireUserId());
+                var dueDate = renewed.ExpectedReturnDate.ToLocalTime().ToString("dd-MMM-yyyy");
+                PendingReturns.Remove(item);
+                SelectedItem = PendingReturns.LastOrDefault();
+                _lastSlip =
+                [
+                    SlipLine.Heading(item.BookTitle),
+                    new SlipLine("Issue number", item.IssueNumber),
+                    new SlipLine("Accession number", item.AccessionNumber),
+                    new SlipLine("Member", $"{item.BorrowerName} ({item.BorrowerNumber})"),
+                    new SlipLine("Renewed on", DateTime.Now.ToString("dd-MMM-yyyy")),
+                    new SlipLine("New due date", dueDate),
+                    new SlipLine("Renewals used", renewed.RenewalCount.ToString()),
+                    new SlipLine("Renewed by", _authService.CurrentUser?.FullName ?? string.Empty)
+                ];
+                _lastSlipTitle = "Renewal Slip";
+                HasSlip = true;
+                StatusMessage = $"{item.AccessionNumber} was renewed. The new due date is {dueDate}.";
+            }, "The loan was not renewed.");
         }
 
         [RelayCommand(CanExecute = nameof(HasItems))]
@@ -216,6 +257,7 @@ namespace KicsitLibrary.Desktop.ViewModels
             {
                 slip.Add(new SlipLine("Received by", _authService.CurrentUser?.FullName ?? string.Empty));
                 _lastSlip = slip;
+                _lastSlipTitle = "Return Slip";
                 HasSlip = true;
                 StatusMessage = $"{completed} item(s) were received.";
                 WaiverReason = Remarks = string.Empty;
@@ -248,7 +290,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         }
 
         [RelayCommand(CanExecute = nameof(HasSlip))]
-        private void PrintReturnSlip() => _promptService.ShowSlip("Return Slip", _lastSlip!);
+        private void PrintReturnSlip() => _promptService.ShowSlip(_lastSlipTitle, _lastSlip!);
 
         [RelayCommand]
         private void ClearAll()

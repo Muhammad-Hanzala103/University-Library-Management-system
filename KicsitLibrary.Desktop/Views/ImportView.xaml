@@ -1,0 +1,87 @@
+<UserControl x:Class="KicsitLibrary.Desktop.Views.ImportView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:KicsitLibrary.Desktop"
+             xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers">
+    <ScrollViewer helpers:PageLayout.MinContentHeight="860" Style="{StaticResource PageScrollStyle}">
+        <Grid Margin="24,16,24,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <StackPanel>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MessagesTemplate}" Focusable="False"/>
+                <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="1. Prepare the file" Style="{StaticResource CardTitleStyle}"/>
+                        <WrapPanel>
+                            <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="What do you want to add" Width="260">
+                                <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}" DisplayMemberPath="Name"/>
+                            </HeaderedContentControl>
+                            <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Save Template" Command="{Binding SaveTemplateCommand}" ToolTip="Save an empty Excel file with the right columns and a guide."/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding ColumnHelp}" Style="{StaticResource SubtitleTextStyle}" TextWrapping="Wrap" Margin="0"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="2. Check and import" Style="{StaticResource CardTitleStyle}"/>
+                        <WrapPanel>
+                            <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="File" Width="360">
+                                <TextBox Text="{Binding FilePath, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Choose an Excel or CSV file"/>
+                            </HeaderedContentControl>
+                            <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Browse" Command="{Binding BrowseCommand}" ToolTip="Choose the filled file."/>
+                            <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Check File" Command="{Binding CheckFileCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Read the file and show every problem. Nothing is saved."/>
+                            <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Import" Command="{Binding ImportCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Save all rows that have no problem. Check the file first."/>
+                            <CheckBox Margin="0,0,8,20" VerticalAlignment="Bottom" Content="Add missing categories" IsChecked="{Binding CreateMissingCategories}" ToolTip="Create book categories that do not exist yet." Visibility="{Binding IsBooks, Converter={local:BooleanToVisibilityConverter}}"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding UnknownColumnMessage}" Style="{StaticResource HelpTextStyle}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Visibility="{Binding UnknownColumnMessage, Converter={local:StringVisibilityConverter}}"/>
+                    </StackPanel>
+                </Border>
+                <UniformGrid Rows="1" Visibility="{Binding HasResult, Converter={local:BooleanToVisibilityConverter}}" Margin="0,0,-10,12">
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Rows" Content="{Binding TotalCount}" ContentStringFormat="{}{0:N0}"/>
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Ready or imported" Content="{Binding Result.ReadyCount}" ContentStringFormat="{}{0:N0}"/>
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Already there" Content="{Binding Result.ExistingCount}" ContentStringFormat="{}{0:N0}"/>
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Problems" Content="{Binding Result.ProblemCount}" ContentStringFormat="{}{0:N0}"/>
+                </UniformGrid>
+                <WrapPanel Visibility="{Binding HasResult, Converter={local:BooleanToVisibilityConverter}}">
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Show" Width="150">
+                        <ComboBox ItemsSource="{Binding RowFilters}" SelectedItem="{Binding SelectedRowFilter}"/>
+                    </HeaderedContentControl>
+                    <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Save Problem List" Command="{Binding SaveProblemsCommand}" ToolTip="Save the rows with problems as an Excel file."/>
+                </WrapPanel>
+            </StackPanel>
+            <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <DataGrid ItemsSource="{Binding Rows.Items}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Binding="{Binding RowNumber, Mode=OneWay}" Header="Row" Width="65" MinWidth="65"/>
+                            <DataGridTextColumn Binding="{Binding Number, Mode=OneWay}" Header="Number" Width="160" MinWidth="160"/>
+                            <DataGridTextColumn Binding="{Binding Name, Mode=OneWay}" Header="Name or title" Width="*" MinWidth="180"/>
+                            <DataGridTemplateColumn Header="Result" Width="125" MinWidth="125" SortMemberPath="State">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding State, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Details" Width="2*" MinWidth="260" SortMemberPath="Message">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Message}" Style="{StaticResource BaseTextBlockStyle}" VerticalAlignment="Center" TextWrapping="Wrap" MaxHeight="58"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="Check a file to see its rows here." Style="{StaticResource EmptyStateTextStyle}" Visibility="{Binding Rows.IsEmpty, Converter={local:BooleanToVisibilityConverter}}" IsHitTestVisible="False"/>
+                    <ContentControl Grid.Row="1" Content="{Binding Rows}" ContentTemplate="{StaticResource PagerTemplate}" Focusable="False"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

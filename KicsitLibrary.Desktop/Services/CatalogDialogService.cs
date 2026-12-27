@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
 using KicsitLibrary.Core.Entities;
@@ -16,6 +17,9 @@ namespace KicsitLibrary.Desktop.Services
 
         Task<bool> ShowMaterialFormAsync(int? bookMasterId);
         Task<bool> ShowCopiesAsync(int bookMasterId);
+
+        /// <summary>Opens label printing, filled with these copies.</summary>
+        void ShowLabels(IReadOnlyList<BookCopy> copies, BookMaster? book = null);
     }
 
     /// <summary>Each dialog runs in its own scope, so it never shares or outlives a database context.</summary>
@@ -27,6 +31,7 @@ namespace KicsitLibrary.Desktop.Services
             NavigationCatalog.AuthorsDialog => ShowAsync<AuthorViewModel>(new AuthorWindow()),
             NavigationCatalog.PublishersDialog => ShowAsync<PublisherViewModel>(new PublisherWindow()),
             NavigationCatalog.DepartmentsDialog => ShowAsync<DepartmentViewModel>(new DepartmentWindow()),
+            NavigationCatalog.LabelsDialog => ShowLabelsAsync(),
             _ => throw new ArgumentOutOfRangeException(nameof(dialogKey))
         };
 
@@ -53,9 +58,23 @@ namespace KicsitLibrary.Desktop.Services
                 services.GetRequiredService<ICatalogService>(),
                 services.GetRequiredService<IAuthenticationService>(),
                 services.GetRequiredService<IUserPromptService>(),
+                this,
                 book);
             DialogHost.ShowDialog(new CopiesWindow { DataContext = viewModel });
             return true;
+        }
+
+        public void ShowLabels(IReadOnlyList<BookCopy> copies, BookMaster? book = null)
+        {
+            using var scope = scopeFactory.CreateScope();
+            var catalogService = scope.ServiceProvider.GetRequiredService<ICatalogService>();
+            DialogHost.ShowDialog(new LabelPrintWindow { DataContext = new LabelPrintViewModel(catalogService, copies, book) });
+        }
+
+        private Task<bool> ShowLabelsAsync()
+        {
+            ShowLabels([]);
+            return Task.FromResult(false);
         }
 
         private Task<bool> ShowAsync<TViewModel>(Window window) where TViewModel : notnull

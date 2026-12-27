@@ -15,6 +15,7 @@
     <DataTemplate DataType="{x:Type vm:FinesManagementViewModel}"><views:FinesManagementView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:OverdueRemindersViewModel}"><views:OverdueRemindersView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:NotificationCenterViewModel}"><views:NotificationCenterView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ImportViewModel}"><views:ImportView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ReportsDashboardViewModel}"><views:ReportsDashboardView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ClearanceDashboardViewModel}"><views:ClearanceDashboardView/></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ReservationManagementViewModel}"><views:ReservationManagementView/></DataTemplate>

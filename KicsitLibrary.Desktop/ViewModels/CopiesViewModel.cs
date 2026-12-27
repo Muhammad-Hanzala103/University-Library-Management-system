@@ -16,6 +16,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         private readonly ICatalogService _catalogService;
         private readonly IAuthenticationService _authService;
         private readonly IUserPromptService _promptService;
+        private readonly ICatalogDialogService _dialogService;
         
         public BookMaster BookMaster { get; }
 
@@ -62,11 +63,12 @@ namespace KicsitLibrary.Desktop.ViewModels
         [ObservableProperty]
         private bool _isBusy;
 
-        public CopiesViewModel(ICatalogService catalogService, IAuthenticationService authService, IUserPromptService promptService, BookMaster bookMaster)
+        public CopiesViewModel(ICatalogService catalogService, IAuthenticationService authService, IUserPromptService promptService, ICatalogDialogService dialogService, BookMaster bookMaster)
         {
             _catalogService = catalogService ?? throw new ArgumentNullException(nameof(catalogService));
             _authService = authService ?? throw new ArgumentNullException(nameof(authService));
             _promptService = promptService ?? throw new ArgumentNullException(nameof(promptService));
+            _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
             BookMaster = bookMaster ?? throw new ArgumentNullException(nameof(bookMaster));
 
             _ = InitializeAsync();
@@ -197,6 +199,19 @@ namespace KicsitLibrary.Desktop.ViewModels
             {
                 IsBusy = false;
             }
+        }
+
+        [RelayCommand]
+        private void PrintLabels()
+        {
+            ErrorMessage = StatusMessage = string.Empty;
+            if (Copies.Count == 0)
+            {
+                ErrorMessage = "Add a copy first. Each copy gets its own label.";
+                return;
+            }
+
+            _dialogService.ShowLabels(Copies.ToList(), BookMaster);
         }
 
         [RelayCommand]

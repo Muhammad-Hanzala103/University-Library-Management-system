@@ -18,6 +18,7 @@ namespace KicsitLibrary.Desktop.Services
         public const string LibraryClearance = "Library Clearance";
         public const string Inventory = "Inventory";
         public const string StockVerification = "Stock Verification";
+        public const string ImportData = "Import from Excel";
         public const string Reports = "Reports";
         public const string Notifications = "Notifications";
         public const string ActivityLogs = "Activity Logs";

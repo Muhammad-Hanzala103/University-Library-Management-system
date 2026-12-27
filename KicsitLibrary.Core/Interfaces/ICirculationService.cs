@@ -10,7 +10,9 @@ namespace KicsitLibrary.Core.Interfaces
         // Transitions
         Task<IssueRecord> IssueBookAsync(string accessionNumber, int memberId, MemberType memberType, int issuedByUserId);
         Task<ReceiveRecord> ReceiveBookAsync(string accessionNumber, string condition, decimal collectedAmount, string? waiverReason, string? remarks, int receivedByUserId);
+        /// <summary>Starts a new loan period today. Throws with the reason when the loan cannot be renewed.</summary>
         Task<IssueRecord> RenewBookAsync(int issueRecordId, int renewedByUserId);
+        Task<int> GetMaximumRenewalsAsync();
 
         // Validation and eligibility
         Task<(int CurrentIssuedCount, int MaxAllowedLimit, decimal PendingFinesTotal, bool HasActiveOverdue, string EligibilityMessage)> CheckMemberEligibilityAsync(int memberId, MemberType memberType);

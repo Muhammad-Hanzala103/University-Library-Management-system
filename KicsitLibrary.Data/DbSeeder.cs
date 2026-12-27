@@ -213,6 +213,7 @@ namespace KicsitLibrary.Data
                 { "FacultyIssueLimit", ("10", "Maximum books a faculty can borrow", "Borrowing") },
                 { "StaffIssueLimit", ("5", "Maximum books a staff member can borrow", "Borrowing") },
                 { "DefaultIssueDays", ("14", "Standard issue duration in days", "Borrowing") },
+                { "MaximumRenewals", ("2", "How often one loan may be extended. 0 turns renewals off", "Borrowing") },
                 { "ReservationExpiryDays", ("3", "Days a held copy waits for pickup before the next member is served", "Reservation") },
                 { "PendingReservationDays", ("60", "Days a request may wait in the queue for a copy", "Reservation") },
                 { "ReservationWorkerEnabled", ("True", "Serve the reservation queue and expire old holds in the background", "Scheduler") },

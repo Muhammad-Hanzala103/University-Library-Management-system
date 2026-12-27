@@ -43,10 +43,14 @@ namespace KicsitLibrary.Services.Circulation
         {
             if (string.IsNullOrWhiteSpace(accessionNumber)) return null;
             var trimmed = accessionNumber.Trim().ToLowerInvariant();
+
+            // A copy can carry an older sticker with its own barcode. The accession number wins if both exist.
             return await _context.BookCopies
                 .Include(bc => bc.BookMaster).ThenInclude(bm => bm.Publisher)
                 .Include(bc => bc.BookMaster).ThenInclude(bm => bm.BookAuthors).ThenInclude(ba => ba.Author)
-                .FirstOrDefaultAsync(bc => bc.AccessionNumber.ToLower() == trimmed);
+                .Where(bc => bc.AccessionNumber.ToLower() == trimmed || bc.Barcode!.ToLower() == trimmed)
+                .OrderByDescending(bc => bc.AccessionNumber.ToLower() == trimmed)
+                .FirstOrDefaultAsync();
         }
 
         public async Task<object?> GetMemberDetailsAsync(string identifier, MemberType type)
@@ -84,7 +88,10 @@ namespace KicsitLibrary.Services.Circulation
                 .Include(ir => ir.BookCopy).ThenInclude(bc => bc.BookMaster)
                 .Include(ir => ir.Student)
                 .Include(ir => ir.FacultyStaff)
-                .FirstOrDefaultAsync(ir => ir.AccessionNumber.ToLower() == trimmed && ir.ReceiveRecord == null);
+                .Where(ir => ir.ReceiveRecord == null &&
+                             (ir.AccessionNumber.ToLower() == trimmed || ir.BookCopy.Barcode!.ToLower() == trimmed))
+                .OrderByDescending(ir => ir.AccessionNumber.ToLower() == trimmed)
+                .FirstOrDefaultAsync();
         }
 
         public async Task<int> GetWaitingReservationCountAsync(int bookMasterId) =>
@@ -350,28 +357,55 @@ namespace KicsitLibrary.Services.Circulation
                 .FirstOrDefaultAsync(ir => ir.Id == issueRecordId && ir.ReceiveRecord == null);
             if (record == null)
             {
-                throw new InvalidOperationException("Active issue record not found.");
+                throw new InvalidOperationException("This loan is no longer open.");
+            }
+
+            var maximum = await GetMaximumRenewalsAsync();
+            if (record.RenewalCount >= maximum)
+            {
+                throw new InvalidOperationException(maximum == 0
+                    ? "Renewals are turned off in Settings."
+                    : $"This loan was already renewed {record.RenewalCount} time(s), which is the limit.");
             }
 
             if (OverdueCalculator.CalculateOverdueDaysFromUtc(record.ExpectedReturnDate, DateTime.UtcNow) > 0)
             {
-                throw new InvalidOperationException("Renewal Denied: This loan is overdue. Return the book and settle the fine first.");
+                throw new InvalidOperationException("This loan is overdue. Receive the material and settle the fine first.");
             }
 
             if (await GetWaitingReservationCountAsync(record.BookCopy.BookMasterId) > 0)
             {
-                throw new InvalidOperationException("Renewal Denied: This book has a pending hold reservation by another member.");
+                throw new InvalidOperationException("Another member is waiting for this title.");
             }
 
-            record.ExpectedReturnDate = DateTime.UtcNow.AddDays(await GetIssueDaysAsync());
+            var isActive = record.MemberType == MemberType.Student
+                ? await _context.Students.AnyAsync(s => s.Id == record.StudentId && s.ActiveStatus)
+                : await _context.FacultyStaff.AnyAsync(fs => fs.Id == record.FacultyStaffId && fs.ActiveStatus);
+            if (!isActive)
+            {
+                throw new InvalidOperationException("The member account is deactivated.");
+            }
+
+            // A full new loan period starts today. A renewal must never shorten the time the member already has.
+            var dueDate = DateTime.UtcNow.AddDays(await GetIssueDaysAsync());
+            if (dueDate.ToLocalTime().Date <= DateTime.SpecifyKind(record.ExpectedReturnDate, DateTimeKind.Utc).ToLocalTime().Date)
+            {
+                throw new InvalidOperationException("This loan already has a full loan period from today.");
+            }
+
+            record.ExpectedReturnDate = dueDate;
+            record.RenewalCount++;
             record.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
             await _logService.LogActivityAsync(
                 "Book Renewal",
-                $"Extended loan for copy {record.AccessionNumber} to {record.ExpectedReturnDate.ToLocalTime():dd-MMM-yyyy}.",
+                $"Loan of copy {record.AccessionNumber} extended to {dueDate.ToLocalTime():dd-MMM-yyyy}. Renewal {record.RenewalCount} of {maximum}.",
                 renewedByUserId);
             return record;
         }
+
+        public async Task<int> GetMaximumRenewalsAsync() =>
+            int.TryParse(await ReadAsync("MaximumRenewals"), out var value) && value >= 0 ? value : 2;
 
         // ==========================================
         // HELPERS

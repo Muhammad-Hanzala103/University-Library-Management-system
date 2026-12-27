@@ -182,6 +182,7 @@ namespace KicsitLibrary.Desktop.ViewModels
     /// <summary>One loan in a member profile, with local dates and the current state.</summary>
     public sealed class MemberLoanRow(IssueRecord issue)
     {
+        public int IssueId { get; } = issue.Id;
         public string IssueNumber { get; } = issue.IssueNumber;
         public string AccessionNumber { get; } = issue.AccessionNumber;
         public string Title { get; } = issue.BookCopy?.BookMaster?.Title ?? string.Empty;
@@ -193,6 +194,7 @@ namespace KicsitLibrary.Desktop.ViewModels
             issue.ReceiveRecord?.ReceiveDate ?? DateTime.UtcNow);
         public string State => ReturnedOn != null
             ? DaysOverdue > 0 ? $"Returned {DaysOverdue} day(s) late" : "Returned"
-            : DaysOverdue > 0 ? $"{DaysOverdue} day(s) overdue" : "On loan";
+            : DaysOverdue > 0 ? $"{DaysOverdue} day(s) overdue" : RenewalCount > 0 ? $"Renewed {RenewalCount} time(s)" : "On loan";
+        public int RenewalCount { get; } = issue.RenewalCount;
     }
 }

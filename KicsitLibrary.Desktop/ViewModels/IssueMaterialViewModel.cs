@@ -353,6 +353,23 @@ namespace KicsitLibrary.Desktop.ViewModels
         }, "The material was not issued.");
 
         [RelayCommand]
+        private async Task RenewLoanAsync(MemberLoanRow? loan)
+        {
+            if (loan == null || Member is not { } member ||
+                !_promptService.Confirm("Renew loan", $"Give {member.Name} a new loan period for {loan.AccessionNumber}, starting today?", "Renew loan"))
+            {
+                return;
+            }
+
+            await RunAsync(async () =>
+            {
+                var renewed = await _circulationService.RenewBookAsync(loan.IssueId, _authService.RequireUserId());
+                await RefreshMemberAsync();
+                StatusMessage = $"{loan.AccessionNumber} was renewed. The new due date is {renewed.ExpectedReturnDate.ToLocalTime():dd-MMM-yyyy}.";
+            }, "The loan was not renewed.");
+        }
+
+        [RelayCommand]
         private void ReserveInstead()
         {
             if (Material == null)

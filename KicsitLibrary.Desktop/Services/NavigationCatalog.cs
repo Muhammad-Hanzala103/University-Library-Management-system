@@ -25,6 +25,7 @@ namespace KicsitLibrary.Desktop.Services
         public const string AuthorsDialog = "Authors";
         public const string PublishersDialog = "Publishers";
         public const string DepartmentsDialog = "Departments";
+        public const string LabelsDialog = "Labels";
 
         private const string Core = "CORE";
         private const string Books = "BOOK MANAGEMENT";
@@ -43,6 +44,7 @@ namespace KicsitLibrary.Desktop.Services
             new("Authors", Books, "\uE70F", null, [Permissions.ManageBooks], AuthorsDialog),
             new("Publishers", Books, "\uE731", null, [Permissions.ManageBooks], PublishersDialog),
             new("Subject Categories", Books, "\uE8FD", null, [Permissions.ManageBooks], DepartmentsDialog),
+            new("Barcode Labels", Books, "\uE749", null, [Permissions.ManageBooks], LabelsDialog),
 
             new(ViewNames.IssueMaterial, Circulation, "\uE898", typeof(IssueMaterialViewModel), [Permissions.IssueBook]),
             new(ViewNames.ReceiveMaterial, Circulation, "\uE896", typeof(ReceiveMaterialViewModel), [Permissions.ReceiveBook]),
@@ -58,6 +60,7 @@ namespace KicsitLibrary.Desktop.Services
 
             new(ViewNames.Inventory, Management, "\uE7B8", typeof(InventoryManagementViewModel), [Permissions.ViewInventory]),
             new(ViewNames.StockVerification, Management, "\uE73E", typeof(StockVerificationViewModel), [Permissions.ViewInventory]),
+            new(ViewNames.ImportData, Management, "\uE8B5", typeof(ImportViewModel), [Permissions.ManageBooks, Permissions.ManageMembers]),
             new(ViewNames.Reports, Management, "\uE9D2", typeof(ReportsDashboardViewModel), [Permissions.ViewReports]),
             new(ViewNames.AuditRecords, Management, "\uE9D9", typeof(AuditRecordsViewModel), [Permissions.ViewAudits]),
             new(ViewNames.Notifications, Management, "\uEA8F", typeof(NotificationCenterViewModel), [Permissions.ManageFines, Permissions.ManageReservations, Permissions.ManageSystem]),

@@ -34,7 +34,7 @@ namespace KicsitLibrary.Services
         // Each setting belongs to exactly one section. The order here is the order on screen.
         private static readonly Dictionary<string, string[]> CategoryMappings = new()
         {
-            ["General"] = new[] { "InstituteName", "InstituteAddress", "LibraryName", "ApplicationDisplayName", "StudentIssueLimit", "FacultyIssueLimit", "StaffIssueLimit", "DefaultIssueDays", "FinePerDay", "LostDamageSurcharge", "ReservationExpiryDays", "PendingReservationDays" },
+            ["General"] = new[] { "InstituteName", "InstituteAddress", "LibraryName", "ApplicationDisplayName", "StudentIssueLimit", "FacultyIssueLimit", "StaffIssueLimit", "DefaultIssueDays", "MaximumRenewals", "FinePerDay", "LostDamageSurcharge", "ReservationExpiryDays", "PendingReservationDays" },
             ["Email SMTP"] = new[] { "EmailNotificationEnabled", "SmtpHost", "SmtpPort", "SmtpUseSsl", "SmtpUser", "SmtpPassword", "SmtpFromEmail", "SmtpFromName" },
             ["Notifications"] = new[] { "OverdueNotificationsEnabled", "ReservationNotificationsEnabled", "FineNotificationsEnabled", "LoginNotificationsEnabled", "NotificationCooldownHours", "MaxNotificationRetryCount" },
             ["SMS and WhatsApp"] = new[] { "SmsNotificationEnabled", "WhatsAppNotificationEnabled", "SmsTwilioAccountSid", "SmsTwilioAuthToken", "SmsTwilioFromNumber", "WhatsAppTwilioFromNumber" },
@@ -60,6 +60,7 @@ namespace KicsitLibrary.Services
             ["FacultyIssueLimit"] = "Faculty borrowing limit",
             ["StaffIssueLimit"] = "Staff borrowing limit",
             ["DefaultIssueDays"] = "Loan period (days)",
+            ["MaximumRenewals"] = "Renewals allowed per loan",
             ["FinePerDay"] = "Overdue fine per day (Rs.)",
             ["LostDamageSurcharge"] = "Lost or damaged surcharge (Rs.)",
             ["ReservationExpiryDays"] = "Pickup period for a ready reservation (days)",
@@ -123,6 +124,7 @@ namespace KicsitLibrary.Services
             ["FacultyIssueLimit"] = "10",
             ["StaffIssueLimit"] = "5",
             ["DefaultIssueDays"] = "14",
+            ["MaximumRenewals"] = "2",
             ["ReservationExpiryDays"] = "3",
             ["PendingReservationDays"] = "60",
             ["SmtpHost"] = "",
@@ -199,6 +201,7 @@ namespace KicsitLibrary.Services
             ["FacultyIssueLimit"] = (1, 100, "Issue limit must be between 1 and 100"),
             ["StaffIssueLimit"] = (1, 100, "Issue limit must be between 1 and 100"),
             ["DefaultIssueDays"] = (1, 365, "Issue days must be between 1 and 365"),
+            ["MaximumRenewals"] = (0, 20, "Renewals must be between 0 and 20"),
             ["ReservationExpiryDays"] = (1, 90, "Expiry days must be between 1 and 90"),
             ["PendingReservationDays"] = (1, 365, "Waiting days must be between 1 and 365"),
             ["MaxFailedLoginAttempts"] = (3, 20, "Allowed attempts must be between 3 and 20"),

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
 using KicsitLibrary.Data;
@@ -898,6 +899,33 @@ namespace KicsitLibrary.Services.Catalog
             }
 
             return $"{prefix}{(maxSequence + 1):D5}";
+        }
+
+        public async Task<IReadOnlyList<BookCopy>> GetCopiesForLabelsAsync(string? from, string? to, DateTime? addedSince)
+        {
+            var query = _context.BookCopies.AsNoTracking();
+            if (addedSince.HasValue)
+            {
+                var since = addedSince.Value.Date.ToUniversalTime();
+                query = query.Where(bc => bc.CreatedAt >= since);
+            }
+
+            // ACC-9 comes before ACC-10, which a comparison in the database would not know.
+            var numbers = await query.Select(bc => new { bc.Id, bc.AccessionNumber }).ToListAsync();
+            var ids = numbers
+                .Where(item => AccessionNumberComparer.IsInRange(item.AccessionNumber, from, to))
+                .Select(item => item.Id)
+                .ToList();
+            var copies = new List<BookCopy>(ids.Count);
+            foreach (var part in ids.Chunk(500))
+            {
+                copies.AddRange(await _context.BookCopies.AsNoTracking()
+                    .Include(bc => bc.BookMaster)
+                    .Where(bc => part.Contains(bc.Id))
+                    .ToListAsync());
+            }
+
+            return copies.OrderBy(bc => bc.AccessionNumber, AccessionNumberComparer.Instance).ToList();
         }
 
         public async Task<IEnumerable<Author>> SearchAuthorsAsync(string query)
