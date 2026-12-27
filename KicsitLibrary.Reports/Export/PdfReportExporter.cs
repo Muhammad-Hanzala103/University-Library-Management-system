@@ -29,8 +29,9 @@ public sealed class PdfReportExporter : IReportExporter
         try
         {
             var filePath = ReportFilePathResolver.Resolve(report, request, "pdf");
-            var pages = new PageWriter(report).Write(cancellationToken);
-            await File.WriteAllBytesAsync(filePath, BuildPdf(pages), cancellationToken);
+            var writer = new PageWriter(report);
+            var pages = writer.Write(cancellationToken);
+            await File.WriteAllBytesAsync(filePath, BuildPdf(pages, writer.LetterShapes), cancellationToken);
             return new ReportExportResult
             {
                 Succeeded = true,
@@ -58,9 +59,12 @@ public sealed class PdfReportExporter : IReportExporter
     {
         private readonly List<StringBuilder> _pages = [];
         private readonly double _fontSize = report.Columns.Count > 12 ? 6.5 : 8;
+        private readonly PdfShapedText _shapedText = new();
         private double[] _widths = [];
         private StringBuilder _page = new();
         private double _y;
+
+        public IReadOnlyList<string> LetterShapes => _shapedText.Shapes;
 
         private double LineHeight => _fontSize * 1.3;
 
@@ -226,48 +230,61 @@ public sealed class PdfReportExporter : IReportExporter
             return wanted.Select((width, index) => minimum[index] + (width - minimum[index]) * share).ToArray();
         }
 
-        private static void AddText(StringBuilder page, string text, double x, double y, double size, bool isBold) =>
-            page.AppendLine($"BT /{(isBold ? "F2" : "F1")} {N(size)} Tf {N(x)} {N(PageHeight - y)} Td ({Escape(text)}) Tj ET");
-    }
-
-    private static List<string> Wrap(string text, double width, double size, bool isBold)
-    {
-        var lines = new List<string>();
-        var line = string.Empty;
-        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        private List<string> Wrap(string text, double width, double size, bool isBold)
         {
-            var candidate = line.Length == 0 ? word : $"{line} {word}";
-            if (Measure(candidate, size, isBold) <= width)
+            var lines = new List<string>();
+            var line = string.Empty;
+            foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
-                line = candidate;
-                continue;
+                var candidate = line.Length == 0 ? word : $"{line} {word}";
+                if (Measure(candidate, size, isBold) <= width)
+                {
+                    line = candidate;
+                    continue;
+                }
+
+                if (line.Length > 0)
+                {
+                    lines.Add(line);
+                }
+
+                line = word;
+                while (Measure(line, size, isBold) > width && line.Length > 1)
+                {
+                    var length = line.Length - 1;
+                    while (length > 1 && Measure(line[..length], size, isBold) > width)
+                    {
+                        length--;
+                    }
+
+                    lines.Add(line[..length]);
+                    line = line[length..];
+                }
             }
 
-            if (line.Length > 0)
+            if (line.Length > 0 || lines.Count == 0)
             {
                 lines.Add(line);
             }
 
-            line = word;
-            while (Measure(line, size, isBold) > width && line.Length > 1)
-            {
-                var length = line.Length - 1;
-                while (length > 1 && Measure(line[..length], size, isBold) > width)
-                {
-                    length--;
-                }
-
-                lines.Add(line[..length]);
-                line = line[length..];
-            }
+            return lines;
         }
 
-        if (line.Length > 0 || lines.Count == 0)
+        private double Measure(string text, double size, bool isBold)
         {
-            lines.Add(line);
+            if (PdfShapedText.IsNeeded(text))
+            {
+                return _shapedText.Measure(text, size, isBold);
+            }
+
+            var width = text.Sum(character => character is >= ' ' and <= '~' ? CharacterWidths[character - ' '] : 600);
+            return width * size / 1000 * (isBold ? 1.08 : 1);
         }
 
-        return lines;
+        private void AddText(StringBuilder page, string text, double x, double y, double size, bool isBold) =>
+            page.AppendLine(PdfShapedText.IsNeeded(text)
+                ? _shapedText.Draw(text, x, PageHeight - y, size, isBold)
+                : $"BT /{(isBold ? "F2" : "F1")} {N(size)} Tf {N(x)} {N(PageHeight - y)} Td ({Escape(text)}) Tj ET");
     }
 
     private static string FormatCell(object? value, string? format) => Clean(value switch
@@ -295,29 +312,31 @@ public sealed class PdfReportExporter : IReportExporter
         556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584
     ];
 
-    private static double Measure(string text, double size, bool isBold)
+    private static byte[] BuildPdf(IReadOnlyList<string> pages, IReadOnlyList<string> letterShapes)
     {
-        var width = text.Sum(character => character is >= ' ' and <= '~' ? CharacterWidths[character - ' '] : 600);
-        return width * size / 1000 * (isBold ? 1.08 : 1);
-    }
-
-    private static byte[] BuildPdf(IReadOnlyList<string> pages)
-    {
-        const int firstPageObject = 5;
+        // Catalog, page list, two fonts and the shared resources come first, then the pages and the letter shapes.
+        const int firstPageObject = 6;
+        var firstShapeObject = firstPageObject + 2 * pages.Count;
         var objects = new List<string>
         {
             "<< /Type /Catalog /Pages 2 0 R >>",
             $"<< /Type /Pages /Kids [{string.Join(" ", pages.Select((_, index) => $"{firstPageObject + 2 * index} 0 R"))}] /Count {pages.Count} >>",
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+            "<< /Font << /F1 3 0 R /F2 4 0 R >> /XObject << " +
+                string.Concat(letterShapes.Select((_, index) => $"/G{index} {firstShapeObject + index} 0 R ")) + ">> >>"
         };
         for (var index = 0; index < pages.Count; index++)
         {
             objects.Add(
                 $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {N(PageWidth)} {N(PageHeight)}] " +
-                $"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {firstPageObject + 2 * index + 1} 0 R >>");
+                $"/Resources 5 0 R /Contents {firstPageObject + 2 * index + 1} 0 R >>");
             objects.Add($"<< /Length {Encoding.ASCII.GetByteCount(pages[index])} >>\nstream\n{pages[index]}endstream");
         }
+
+        objects.AddRange(letterShapes.Select(shape =>
+            "<< /Type /XObject /Subtype /Form /BBox [-1000 -1000 1000 1000] " +
+            $"/Length {Encoding.ASCII.GetByteCount(shape)} >>\nstream\n{shape}endstream"));
 
         using var stream = new MemoryStream();
         using var writer = new StreamWriter(stream, Encoding.ASCII, 1024, leaveOpen: true) { NewLine = "\n" };
@@ -360,7 +379,7 @@ public sealed class PdfReportExporter : IReportExporter
             {
                 '\\' or '(' or ')' => $"\\{character}",
                 >= ' ' and <= '~' => character.ToString(),
-                // Western European letters exist in the font. Other scripts need the CSV or Excel export.
+                // Western European letters exist in the font. Other scripts are drawn by PdfShapedText.
                 >= '\u00A0' and <= '\u00FF' => $"\\{Convert.ToString(character, 8)}",
                 '\u2018' or '\u2019' => "'",
                 '\u201C' or '\u201D' => "\"",

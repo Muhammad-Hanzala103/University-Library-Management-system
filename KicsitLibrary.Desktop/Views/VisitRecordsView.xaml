@@ -61,11 +61,11 @@
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
-                                        <DataGridTextColumn Binding="{Binding OrganizationName, Mode=OneWay}" Header="Visitor or organization" Width="*" MinWidth="165"/>
+                                        <DataGridTextColumn Binding="{Binding OrganizationName, Mode=OneWay}" Header="Visitor" Width="*" MinWidth="115"/>
                                         <DataGridTextColumn Binding="{Binding Purpose, Mode=OneWay}" Header="Purpose" Width="*" MinWidth="100"/>
                                         <DataGridTextColumn Binding="{Binding VisitDate, Mode=OneWay, StringFormat='{}{0:dd-MMM-yyyy}'}" Header="Date" Width="115" MinWidth="115"/>
-                                        <DataGridTextColumn Binding="{Binding EntryTime, Mode=OneWay, StringFormat='{}{0:hh:mm tt}'}" Header="Entry" Width="80" MinWidth="80"/>
-                                        <DataGridTextColumn Binding="{Binding ExitTime, Mode=OneWay, StringFormat='{}{0:hh:mm tt}'}" Header="Exit" Width="80" MinWidth="80"/>
+                                        <DataGridTextColumn Binding="{Binding EntryTime, Mode=OneWay, StringFormat='{}{0:hh:mm tt}'}" Header="Entry" Width="100" MinWidth="100"/>
+                                        <DataGridTextColumn Binding="{Binding ExitTime, Mode=OneWay, StringFormat='{}{0:hh:mm tt}'}" Header="Exit" Width="100" MinWidth="100"/>
                                         <DataGridTemplateColumn Header="Actions" Width="245" MinWidth="245">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>

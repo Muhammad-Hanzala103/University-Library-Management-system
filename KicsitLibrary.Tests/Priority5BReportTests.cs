@@ -316,6 +316,34 @@ public class Priority5BReportTests
     }
 
     [Fact]
+    public async Task PdfExporter_DrawsUrduInsteadOfQuestionMarks()
+    {
+        using var directory = new TemporaryReportDirectory();
+        var report = new ReportResult
+        {
+            ReportTitle = "Catalog",
+            InstitutionName = "KICSIT",
+            GeneratedAt = DateTime.UtcNow,
+            GeneratedBy = "Tester",
+            Columns = [new ReportColumn { Key = "Title", Header = "Title" }, new ReportColumn { Key = "Author", Header = "Author" }],
+            Rows =
+            [
+                new ReportRow { Values = new Dictionary<string, object?> { ["Title"] = "\u0627\u0631\u062F\u0648 \u06A9\u06CC \u067E\u06C1\u0644\u06CC \u06A9\u062A\u0627\u0628", ["Author"] = "\u0645\u062D\u0645\u062F \u062D\u0633\u06CC\u0646 \u0622\u0632\u0627\u062F" } },
+                new ReportRow { Values = new Dictionary<string, object?> { ["Title"] = "\u06A9\u0644\u06CC\u0627\u062A\u0650 \u0627\u0642\u0628\u0627\u0644 (Vol 2)", ["Author"] = "Allama Iqbal \u2013 Lahore" } }
+            ],
+            TotalCount = 2
+        };
+
+        var result = await new PdfReportExporter().ExportAsync(report, Request(ReportFormat.PDF, directory.Path));
+
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        var content = await File.ReadAllTextAsync(result.FilePath!);
+        Assert.DoesNotContain("?", content);
+        Assert.Contains("(Allama Iqbal - Lahore)", content);
+        Assert.Contains(" c\n", content);
+    }
+
+    [Fact]
     public async Task ExcelExporter_IncludesMetadataHeadersAndAutoFilter()
     {
         using var directory = new TemporaryReportDirectory();

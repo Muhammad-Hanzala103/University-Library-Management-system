@@ -24,7 +24,7 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Visit number">
-                        <TextBox Text="{Binding VisitNumber, Mode=OneWay}" IsReadOnly="True"/>
+                        <TextBox Text="{Binding VisitNumber, Mode=OneWay}" IsReadOnly="True" helpers:Hint.Text="Given on save"/>
                     </HeaderedContentControl>
                     <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Visitor type">
                         <ComboBox ItemsSource="{Binding VisitTypes}" SelectedItem="{Binding VisitType}">

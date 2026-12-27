@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -32,7 +33,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         public System.Collections.Generic.IReadOnlyList<string> VisitTypes { get; } = CreateVisitTypes();
 
         [ObservableProperty]
-        private string _entryTime = DateTime.Now.ToString("HH:mm");
+        private string _entryTime = DateTime.Now.ToString("hh:mm tt", CultureInfo.InvariantCulture);
 
         [ObservableProperty]
         private string _exitTime = string.Empty;
@@ -92,8 +93,8 @@ namespace KicsitLibrary.Desktop.ViewModels
                 OrganizationName = _editingRecord.OrganizationName;
                 VisitType = _editingRecord.VisitType;
                 VisitDate = _editingRecord.VisitDate;
-                EntryTime = _editingRecord.EntryTime?.ToString("HH:mm") ?? string.Empty;
-                ExitTime = _editingRecord.ExitTime?.ToString("HH:mm") ?? string.Empty;
+                EntryTime = _editingRecord.EntryTime?.ToString("hh:mm tt", CultureInfo.InvariantCulture) ?? string.Empty;
+                ExitTime = _editingRecord.ExitTime?.ToString("hh:mm tt", CultureInfo.InvariantCulture) ?? string.Empty;
                 VisitTeamMembers = _editingRecord.VisitTeamMembers;
                 Department = _editingRecord.Department;
                 Purpose = _editingRecord.Purpose;
@@ -189,7 +190,8 @@ namespace KicsitLibrary.Desktop.ViewModels
                 return true;
             }
 
-            if (!TimeOnly.TryParse(text.Trim(), out var time))
+            if (!TimeOnly.TryParse(text.Trim(), CultureInfo.InvariantCulture, out var time) &&
+                !TimeOnly.TryParse(text.Trim(), out time))
             {
                 return false;
             }
