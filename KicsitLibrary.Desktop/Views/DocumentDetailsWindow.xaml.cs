@@ -1,11 +1,12 @@
 using System.Windows;
 
-namespace KicsitLibrary.Desktop.Views;
-
-public partial class DocumentDetailsWindow : Window
+namespace KicsitLibrary.Desktop.Views
 {
-    public DocumentDetailsWindow()
+    public partial class DocumentDetailsWindow : Window
     {
-        InitializeComponent();
+        public DocumentDetailsWindow()
+        {
+            InitializeComponent();
+        }
     }
 }

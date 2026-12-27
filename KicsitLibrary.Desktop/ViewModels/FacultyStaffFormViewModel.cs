@@ -2,7 +2,6 @@ using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading.Tasks;
-using System.Windows;
 using Microsoft.Win32;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,8 +11,10 @@ using KicsitLibrary.Core.Interfaces;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
-    public partial class FacultyStaffFormViewModel : ObservableObject
+    public partial class FacultyStaffFormViewModel : ObservableObject, IDialogViewModel
     {
+        public event Action<bool>? CloseRequested;
+
         private readonly IConsumerService _consumerService;
         private readonly FacultyStaff? _editingMember;
 
@@ -152,7 +153,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         }
 
         [RelayCommand]
-        private async Task SaveAsync(Window? window)
+        private async Task SaveAsync()
         {
             if (string.IsNullOrWhiteSpace(PersonnelNumber))
             {
@@ -195,7 +196,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                 {
                     if (!KicsitLibrary.Core.Helpers.LibraryValidator.IsCnicValid(Cnic))
                     {
-                        ErrorMessage = "CNIC format must be #####-#######-#.";
+                        ErrorMessage = "CNIC must look like 12345-1234567-1.";
                         IsBusy = false;
                         return;
                     }
@@ -208,6 +209,18 @@ namespace KicsitLibrary.Desktop.ViewModels
                         IsBusy = false;
                         return;
                     }
+                }
+
+                if (!string.IsNullOrWhiteSpace(Email) && !KicsitLibrary.Core.Helpers.LibraryValidator.IsEmailValid(Email))
+                {
+                    ErrorMessage = "Enter a valid email address, for example name@example.com.";
+                    return;
+                }
+
+                if (!string.IsNullOrWhiteSpace(Phone) && !KicsitLibrary.Core.Helpers.LibraryValidator.IsPhoneValid(Phone))
+                {
+                    ErrorMessage = "Enter a valid phone number.";
+                    return;
                 }
 
                 // Process photo if changed
@@ -227,8 +240,8 @@ namespace KicsitLibrary.Desktop.ViewModels
                     }
                     catch (Exception photoEx)
                     {
-                        // Log warning but continue
-                        Console.WriteLine($"Photo copy warning: {photoEx.Message}");
+                        ErrorMessage = $"The photo could not be saved. {photoEx.Message}";
+                        return;
                     }
                 }
 
@@ -256,11 +269,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                     await _consumerService.UpdateFacultyStaffAsync(member);
                 }
 
-                if (window != null)
-                {
-                    window.DialogResult = true;
-                    window.Close();
-                }
+                CloseRequested?.Invoke(true);
             }
             catch (Exception ex)
             {
@@ -273,13 +282,6 @@ namespace KicsitLibrary.Desktop.ViewModels
         }
 
         [RelayCommand]
-        private void Cancel(Window? window)
-        {
-            if (window != null)
-            {
-                window.DialogResult = false;
-                window.Close();
-            }
-        }
+        private void Cancel() => CloseRequested?.Invoke(false);
     }
 }

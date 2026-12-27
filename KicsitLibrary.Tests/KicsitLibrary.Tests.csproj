@@ -18,6 +18,12 @@
     </PackageReference>
   </ItemGroup>
 
+  <!-- These desktop files have no WPF dependency, so they can be tested without a Windows test host. -->
+  <ItemGroup>
+    <Compile Include="..\KicsitLibrary.Desktop\Services\NavigationService.cs" Link="Desktop\NavigationService.cs" />
+    <Compile Include="..\KicsitLibrary.Desktop\Helpers\Labels.cs" Link="Desktop\Labels.cs" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

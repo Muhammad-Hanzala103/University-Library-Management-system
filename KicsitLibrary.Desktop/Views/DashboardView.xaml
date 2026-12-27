@@ -1,387 +1,81 @@
 <UserControl x:Class="KicsitLibrary.Desktop.Views.DashboardView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:KicsitLibrary.Desktop"
-             mc:Ignorable="d" 
-             d:DesignHeight="700" d:DesignWidth="900" Background="Transparent">
-    <UserControl.Triggers>
-        <EventTrigger RoutedEvent="UserControl.Loaded">
-            <BeginStoryboard>
-                <Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="MainGrid"
-                                     Storyboard.TargetProperty="Opacity"
-                                     From="0" To="1" Duration="0:0:0.4"
-                                     DecelerationRatio="0.8"/>
-                    <ThicknessAnimation Storyboard.TargetName="MainGrid"
-                                        Storyboard.TargetProperty="Margin"
-                                        From="0,15,0,0" To="0,0,0,0" Duration="0:0:0.4"
-                                        DecelerationRatio="0.8"/>
-                </Storyboard>
-            </BeginStoryboard>
-        </EventTrigger>
-    </UserControl.Triggers>
-    
-    <Grid x:Name="MainGrid">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-
-        <!-- Loader Bar -->
-        <ProgressBar Grid.Row="0" Height="4" IsIndeterminate="True" 
-                      Visibility="{Binding IsBusy, Converter={local:BooleanToVisibilityConverter}}" 
-                      VerticalAlignment="Top" Margin="0,0,0,10"/>
-
-        <!-- Top Actions Bar -->
-        <Grid Grid.Row="0" Margin="0,0,0,15">
-            <TextBlock Text="Welcome back, Librarian!" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{StaticResource TextDarkBrush}"/>
-            <Button Content="Refresh Statistics" Style="{StaticResource SecondaryButton}" 
-                    ToolTip="Reload dashboard totals and recent activity."
-                    Command="{Binding LoadStatsCommand}" HorizontalAlignment="Right" Padding="12,6"/>
-        </Grid>
-
-        <!-- Scrollable Stats Grid -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="0,0,0,20">
-                
-                <!-- Section 1: Library Holdings -->
-                <TextBlock Text="LIBRARY HOLDINGS" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,10"/>
-                <UniformGrid Columns="3" Margin="0,0,0,20">
-                    
-                    <!-- Total Books -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource AccentBrush}" Margin="0,0,10,10">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Total Accession Copies" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.TotalAccessionCopies}" Foreground="{StaticResource PrimaryBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Physical volumes in library" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="📚" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Unique Titles -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource AccentBrush}" Margin="0,0,10,10">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Total Unique Titles" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.TotalUniqueTitles}" Foreground="{StaticResource PrimaryBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Unique catalog records" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="📖" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Available Books -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource SuccessBrush}" Margin="0,0,0,10">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Available Books" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.AvailableBooks}" Foreground="{StaticResource SuccessBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Ready for borrowing" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="✅" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Issued Books -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource OperationalAccentBrush}" Margin="0,0,10,10">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Issued Books" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.IssuedBooks}" Foreground="{StaticResource OperationalAccentBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Currently in circulation" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="🔄" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Overdue Books -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource DangerBrush}" Margin="0,0,10,10">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Overdue Books" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.OverdueBooks}" Foreground="{StaticResource DangerBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Requires return warnings" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="⚠️" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Reserved Books -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource WarningBrush}" Margin="0,0,0,10" Cursor="Hand">
-                        <Border.InputBindings>
-                            <MouseBinding MouseAction="LeftClick" Command="{Binding NavigateToReservationsCommand}"/>
-                        </Border.InputBindings>
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Reserved Books" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.ActiveReservations}" Foreground="{StaticResource WarningBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                    <TextBlock Text="Total: " Foreground="{StaticResource TextMutedBrush}" FontSize="11"/>
-                                    <TextBlock Text="{Binding Stats.TotalReservations}" Foreground="{StaticResource TextDarkBrush}" FontSize="11" FontWeight="SemiBold"/>
-                                    <TextBlock Text=" | Ready: " Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="5,0,0,0"/>
-                                    <TextBlock Text="{Binding Stats.ReadyForPickupReservations}" Foreground="{StaticResource SuccessBrush}" FontSize="11" FontWeight="SemiBold"/>
-                                    <TextBlock Text=" | Expired: " Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="5,0,0,0"/>
-                                    <TextBlock Text="{Binding Stats.ExpiredReservations}" Foreground="{StaticResource DangerBrush}" FontSize="11" FontWeight="SemiBold"/>
-                                </StackPanel>
-                            </StackPanel>
-                            <TextBlock Text="📌" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Lost Books -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource TextMutedBrush}" Margin="0,0,10,0">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Lost Books" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.LostBooks}" Foreground="{StaticResource TextMutedBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Marked lost or unreturned" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="❌" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Damaged Books -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource DangerBrush}" Margin="0,0,10,0">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Damaged Books" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.DamagedBooks}" Foreground="{StaticResource DangerBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Volumes under repair/bad condition" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="🤕" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-                    
-                    <!-- Today's Activity -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource AccentBrush}" Margin="0,0,0,0">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Today's Activity" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.TodayActivityCount}" Foreground="{StaticResource PrimaryBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="System operations logged today" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="⚡" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-                </UniformGrid>
-
-                <!-- Section 2: Library Users -->
-                <TextBlock Text="LIBRARY MEMBERS &amp; STATUS" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,10,0,10"/>
-                <UniformGrid Columns="3" Margin="0,0,0,20">
-                    <!-- Total Students -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource AccentBrush}" Margin="0,0,10,10">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Registered Students" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.TotalStudents}" Foreground="{StaticResource PrimaryBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Active students in library" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="🎓" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Cleared Students -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource SuccessBrush}" Margin="0,0,10,10">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Cleared Students" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.ClearedStudents}" Foreground="{StaticResource SuccessBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Cleared for graduation/leaving" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="🎓" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Not Cleared Students -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource DangerBrush}" Margin="0,0,0,10">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Not Cleared Students" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.NotClearedStudents}" Foreground="{StaticResource DangerBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Have active issues or fines" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="🎓" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Total Faculty -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource AccentBrush}" Margin="0,0,10,0">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Permanent Faculty" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.TotalFaculty}" Foreground="{StaticResource PrimaryBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Academic teaching staff" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="👨‍🏫" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Visiting Faculty -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource OperationalAccentBrush}" Margin="0,0,10,0">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Visiting Faculty" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.TotalVisitingFaculty}" Foreground="{StaticResource PrimaryBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Part-time teaching staff" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="👨‍🏫" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Staff -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource TextMutedBrush}">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="University Staff" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.TotalStaff}" Foreground="{StaticResource PrimaryBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Administrative staff members" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="💼" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-                </UniformGrid>
-
-                <!-- Section 3: Financials & Audit -->
-                <TextBlock Text="FINANCIALS, VISITS &amp; AUDITS" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,10,0,10"/>
-                <UniformGrid Columns="3" Margin="0,0,0,20">
-                    
-                    <!-- Pending Fines -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource DangerBrush}" Margin="0,0,10,10">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Total Outstanding Fines" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.PendingFines, StringFormat='Rs. {0:N0}'}" Foreground="{StaticResource DangerBrush}" FontSize="26" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Accumulated overdue fine logs" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="🪙" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Fine Collected Today -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource SuccessBrush}" Margin="0,0,10,10">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Fine Collected Today" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.FineCollectedToday, StringFormat='Rs. {0:N0}'}" Foreground="{StaticResource SuccessBrush}" FontSize="26" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Received payments today" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="🪙" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Fine Collected Month -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource SuccessBrush}" Margin="0,0,0,10">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Collected This Month" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.FineCollectedThisMonth, StringFormat='Rs. {0:N0}'}" Foreground="{StaticResource SuccessBrush}" FontSize="26" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Received payments this month" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="🪙" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Furniture & Equipment -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource OperationalAccentBrush}" Margin="0,0,10,0">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Furniture &amp; Equipment" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.FurnitureEquipmentTotal}" Foreground="{StaticResource PrimaryBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Total cataloged items" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="🪑" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- New Arrivals -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource SuccessBrush}" Margin="0,0,10,0">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="New Arrivals (This Year)" Style="{StaticResource SubtitleTextStyle}"/>
-                                <TextBlock Text="{Binding Stats.NewArrivalsThisYear}" Foreground="{StaticResource SuccessBrush}" FontSize="28" FontWeight="Bold" Margin="0,5,0,0"/>
-                                <TextBlock Text="Acquisition entries this year" Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="🆕" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Visit / Audit -->
-                    <Border Style="{StaticResource CardStyle}" BorderThickness="4,1,1,1" BorderBrush="{StaticResource AccentBrush}">
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Visits &amp; Audits" Style="{StaticResource SubtitleTextStyle}"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                                    <TextBlock Text="{Binding Stats.VisitRecords}" Foreground="{StaticResource PrimaryBrush}" FontSize="26" FontWeight="Bold"/>
-                                    <TextBlock Text=" Visits / " Foreground="{StaticResource TextMutedBrush}" FontSize="14" VerticalAlignment="Bottom" Margin="2,0,2,2"/>
-                                    <TextBlock Text="{Binding Stats.AuditRecords}" Foreground="{StaticResource PrimaryBrush}" FontSize="26" FontWeight="Bold"/>
-                                    <TextBlock Text=" Audits" Foreground="{StaticResource TextMutedBrush}" FontSize="14" VerticalAlignment="Bottom" Margin="2,0,0,2"/>
-                                </StackPanel>
-                            </StackPanel>
-                            <TextBlock Text="🔍" FontSize="28" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.25"/>
-                        </Grid>
-                    </Border>
-                </UniformGrid>
-
-                <!-- Section 4: Quick Shortcuts -->
-                <TextBlock Text="QUICK SHORTCUTS" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,10,0,10"/>
-                <UniformGrid Columns="4" Margin="0,0,0,10">
-                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding QuickIssueCommand}" ToolTip="Open the issue workflow." Margin="0,0,10,10" Padding="12,14">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="🔄" Margin="0,0,8,0" FontSize="14"/>
-                            <TextBlock Text="Issue Material" FontWeight="SemiBold"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding QuickReceiveCommand}" ToolTip="Open the return workflow." Margin="0,0,10,10" Padding="12,14">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="📥" Margin="0,0,8,0" FontSize="14"/>
-                            <TextBlock Text="Receive Material" FontWeight="SemiBold"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding QuickCatalogCommand}" ToolTip="Open catalog search and copy management." Margin="0,0,10,10" Padding="12,14">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="📖" Margin="0,0,8,0" FontSize="14"/>
-                            <TextBlock Text="Book Catalog" FontWeight="SemiBold"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding QuickStudentsCommand}" ToolTip="Open student account management." Margin="0,0,0,10" Padding="12,14">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="🎓" Margin="0,0,8,0" FontSize="14"/>
-                            <TextBlock Text="Add Student" FontWeight="SemiBold"/>
-                        </StackPanel>
-                    </Button>
-                    
-                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding QuickFacultyCommand}" ToolTip="Open faculty and staff account management." Margin="0,0,10,0" Padding="12,14">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="👨‍🏫" Margin="0,0,8,0" FontSize="14"/>
-                            <TextBlock Text="Add Faculty/Staff" FontWeight="SemiBold"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding QuickOverdueCommand}" ToolTip="Open overdue loans and reminders." Margin="0,0,10,0" Padding="12,14">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="⚠️" Margin="0,0,8,0" FontSize="14"/>
-                            <TextBlock Text="Overdue Report" FontWeight="SemiBold"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding QuickFinesCommand}" ToolTip="Open fine collection and adjustment records." Margin="0,0,10,0" Padding="12,14">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="🪙" Margin="0,0,8,0" FontSize="14"/>
-                            <TextBlock Text="Fines Report" FontWeight="SemiBold"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding QuickSettingsCommand}" Margin="0,0,0,0" Padding="12,14">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="⚙️" Margin="0,0,8,0" FontSize="14"/>
-                            <TextBlock Text="Settings" FontWeight="SemiBold"/>
-                        </StackPanel>
-                    </Button>
-                </UniformGrid>
-                
-            </StackPanel>
-        </ScrollViewer>
-    </Grid>
+             xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers">
+    <UserControl.Resources>
+        <DataTemplate x:Key="DashboardCardTemplate">
+            <Button Command="{Binding DataContext.OpenCardCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                    Style="{StaticResource SecondaryButton}" HorizontalContentAlignment="Stretch" Padding="16,12" Margin="0,0,12,12"
+                    BorderBrush="{StaticResource DividerBrush}" ToolTip="{Binding Hint}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Glyph}" Style="{StaticResource IconTextStyle}" FontSize="20" VerticalAlignment="Top"
+                               Foreground="{Binding Tone, Converter={local:ToneConverter}}"/>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Title}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Value}" Style="{StaticResource MetricTextStyle}" Foreground="{Binding Tone, Converter={local:ToneConverter}}"/>
+                        <TextBlock Text="{Binding Detail}" Style="{StaticResource HelpTextStyle}"/>
+                    </StackPanel>
+                </DockPanel>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+    <ScrollViewer Style="{StaticResource PageScrollStyle}">
+        <StackPanel Margin="24,16,12,20">
+            <DockPanel Margin="0,0,0,12">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <TextBlock Text="{Binding UpdatedAt}" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Margin="0,0,12,8"/>
+                    <Button Content="Refresh" Command="{Binding LoadStatsCommand}" ToolTip="Count everything again." Margin="0,0,0,8"/>
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="{Binding Greeting}" Style="{StaticResource TitleTextStyle}"/>
+                    <TextBlock Text="The state of the library today" Style="{StaticResource SubtitleTextStyle}"/>
+                </StackPanel>
+            </DockPanel>
+            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MessagesTemplate}" Focusable="False"/>
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,12,18" Padding="18,14,18,6">
+                <StackPanel>
+                    <TextBlock Text="Quick actions" Style="{StaticResource CardTitleStyle}"/>
+                    <WrapPanel>
+                        <Button Content="Issue Material" Command="{Binding QuickIssueCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Check material out to a member." Visibility="{Binding CanIssue, Converter={local:BooleanToVisibilityConverter}}" Margin="0,0,8,8"/>
+                        <Button Content="Receive Material" Command="{Binding QuickReceiveCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Take returned material back." Visibility="{Binding CanReceive, Converter={local:BooleanToVisibilityConverter}}" Margin="0,0,8,8"/>
+                        <Button Content="Reservations" Command="{Binding QuickReservationCommand}" ToolTip="See and create reservations." Visibility="{Binding CanReserve, Converter={local:BooleanToVisibilityConverter}}" Margin="0,0,8,8"/>
+                        <Button Content="Reports" Command="{Binding QuickReportsCommand}" ToolTip="Create and export reports." Visibility="{Binding CanViewReports, Converter={local:BooleanToVisibilityConverter}}" Margin="0,0,8,8"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="Needs attention" Style="{StaticResource SectionHeaderStyle}"/>
+            <ItemsControl ItemsSource="{Binding AttentionCards}" ItemTemplate="{StaticResource DashboardCardTemplate}" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="4"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <TextBlock Text="Library material" Style="{StaticResource SectionHeaderStyle}" Margin="0,8,0,12"/>
+            <ItemsControl ItemsSource="{Binding HoldingCards}" ItemTemplate="{StaticResource DashboardCardTemplate}" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="3"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <TextBlock Text="Members" Style="{StaticResource SectionHeaderStyle}" Margin="0,8,0,12"/>
+            <ItemsControl ItemsSource="{Binding MemberCards}" ItemTemplate="{StaticResource DashboardCardTemplate}" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="4"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <TextBlock Text="Office" Style="{StaticResource SectionHeaderStyle}" Margin="0,8,0,12"/>
+            <ItemsControl ItemsSource="{Binding OfficeCards}" ItemTemplate="{StaticResource DashboardCardTemplate}" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="3"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

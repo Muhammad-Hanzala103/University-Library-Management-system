@@ -34,7 +34,7 @@ namespace KicsitLibrary.Reports.Export
                 worksheet.Cell(rowNumber++, 1).Value = report.ReportTitle;
                 worksheet.Cell(rowNumber++, 1).Value = report.InstitutionName;
                 worksheet.Cell(rowNumber++, 1).Value =
-                    $"Generated: {report.GeneratedAt:dd-MMM-yyyy HH:mm:ss} by {report.GeneratedBy}";
+                    $"Generated: {report.GeneratedAt.ToLocalTime():dd-MMM-yyyy HH:mm:ss} by {report.GeneratedBy}";
 
                 if (report.AppliedFilters.Count > 0)
                 {

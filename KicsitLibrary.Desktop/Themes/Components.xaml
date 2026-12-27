@@ -1,0 +1,128 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:KicsitLibrary.Desktop"
+                    xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Styles.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- A label above an input -->
+    <Style x:Key="FieldStyle" TargetType="HeaderedContentControl">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Margin" Value="0,0,12,12"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="HeaderedContentControl">
+                    <StackPanel>
+                        <TextBlock Text="{TemplateBinding Header}" Style="{StaticResource LabelTextStyle}"/>
+                        <ContentPresenter/>
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A field that must be filled in -->
+    <Style x:Key="RequiredFieldStyle" TargetType="HeaderedContentControl" BasedOn="{StaticResource FieldStyle}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="HeaderedContentControl">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource LabelTextStyle}">
+                            <Run Text="{Binding Header, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}"/><Run Text=" *" Foreground="{StaticResource DangerBrush}"/>
+                        </TextBlock>
+                        <ContentPresenter/>
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A label with a value that is only read -->
+    <Style x:Key="DetailStyle" TargetType="HeaderedContentControl">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Margin" Value="0,0,16,10"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="HeaderedContentControl">
+                    <StackPanel>
+                        <TextBlock Text="{TemplateBinding Header}" Style="{StaticResource CaptionTextStyle}"/>
+                        <ContentPresenter Margin="0,2,0,0">
+                            <ContentPresenter.Resources>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="TextWrapping" Value="Wrap"/>
+                                </Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A summary number -->
+    <Style x:Key="MetricStyle" TargetType="HeaderedContentControl">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Margin" Value="0,0,12,12"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="HeaderedContentControl">
+                    <Border Style="{StaticResource MetricCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="{TemplateBinding Header}" Style="{StaticResource CaptionTextStyle}" TextTrimming="CharacterEllipsis"/>
+                            <ContentPresenter ContentStringFormat="{TemplateBinding ContentStringFormat}">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MetricTextStyle}">
+                                        <Setter Property="FontSize" Value="{StaticResource FontSection}"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Previous and next buttons of a PagedList -->
+    <DataTemplate x:Key="PagerTemplate">
+        <DockPanel Margin="0,10,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                        Visibility="{Binding HasSeveralPages, Converter={local:BooleanToVisibilityConverter}}">
+                <Button Content="Previous" Command="{Binding PreviousCommand}" MinHeight="32" Padding="12,4" Margin="0,0,8,0"/>
+                <Button Content="Next" Command="{Binding NextCommand}" MinHeight="32" Padding="12,4"/>
+            </StackPanel>
+            <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center"/>
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- Progress, error and success messages of a PageViewModel -->
+    <DataTemplate x:Key="MessagesTemplate">
+        <StackPanel>
+            <ProgressBar IsIndeterminate="{Binding IsBusy}" Height="3" Margin="0,0,0,4"
+                         Visibility="{Binding IsBusy, Converter={local:BooleanToVisibilityConverter}}"/>
+            <Border Background="{StaticResource DangerSoftBrush}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10"
+                    Visibility="{Binding ErrorMessage, Converter={local:StringVisibilityConverter}}">
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource DangerBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            </Border>
+            <Border Background="{StaticResource SuccessSoftBrush}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10"
+                    Visibility="{Binding StatusMessage, Converter={local:StringVisibilityConverter}}">
+                <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource SuccessBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            </Border>
+        </StackPanel>
+    </DataTemplate>
+
+    <Style x:Key="PageScrollStyle" TargetType="ScrollViewer">
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+        <Setter Property="Focusable" Value="False"/>
+    </Style>
+
+    <!-- The rounded state text in lists -->
+    <Style x:Key="StateTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BaseTextBlockStyle}">
+        <Setter Property="FontSize" Value="{StaticResource FontLabel}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{Binding Text, RelativeSource={RelativeSource Self}, Converter={local:ToneConverter}}"/>
+    </Style>
+</ResourceDictionary>

@@ -2,6 +2,7 @@ using System.Text.Json;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Models;
 using KicsitLibrary.Data;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace KicsitLibrary.Services.Restore;
@@ -109,6 +110,7 @@ public static class PendingRestoreProcessor
                 $"emergency-pre-restore-{DateTime.UtcNow:yyyyMMddHHmmssfff}.db");
             if (File.Exists(databasePath))
             {
+                await ReleaseDatabaseAsync(databasePath, cancellationToken);
                 File.Copy(databasePath, emergencyPath, overwrite: false);
                 var emergencyValidation = await RestoreSqliteUtility.ValidateAsync(
                     emergencyPath, cancellationToken);
@@ -133,7 +135,7 @@ public static class PendingRestoreProcessor
 
             if (File.Exists(databasePath))
             {
-                File.Replace(replacementPath, databasePath, null, ignoreMetadataErrors: true);
+                await ReplaceAsync(replacementPath, databasePath, cancellationToken);
             }
             else
             {
@@ -184,6 +186,7 @@ public static class PendingRestoreProcessor
                         throw new InvalidOperationException("No valid rollback database is available.");
                     }
 
+                    SqliteConnection.ClearAllPools();
                     File.Copy(rollbackPath, databasePath, overwrite: true);
                     var rollbackValidation = await RestoreSqliteUtility.ValidateAsync(
                         databasePath, cancellationToken);
@@ -213,6 +216,44 @@ public static class PendingRestoreProcessor
         }
     }
 
+    /// <summary>
+    /// Closes the idle connections this process still holds, because Windows does not replace an open file, and
+    /// writes any leftover journal into the database so that it is neither lost nor applied to the restored file.
+    /// </summary>
+    private static async Task ReleaseDatabaseAsync(string databasePath, CancellationToken cancellationToken)
+    {
+        SqliteConnection.ClearAllPools();
+        if (!File.Exists($"{databasePath}-wal") && !File.Exists($"{databasePath}-journal"))
+        {
+            return;
+        }
+
+        var builder = new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false };
+        await using var connection = new SqliteConnection(builder.ToString());
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>A virus scanner or a closing copy of the application can hold the file for a moment.</summary>
+    private static async Task ReplaceAsync(string source, string target, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                SqliteConnection.ClearAllPools();
+                File.Replace(source, target, null, ignoreMetadataErrors: true);
+                return;
+            }
+            catch (IOException) when (attempt < 10)
+            {
+                await Task.Delay(300, cancellationToken);
+            }
+        }
+    }
+
     public static async Task ImportResultAsync(
         KicsitLibraryDbContext context,
         string databasePath,
@@ -232,24 +273,31 @@ public static class PendingRestoreProcessor
             await context.Users.AnyAsync(
                 item => item.Id == request.RequestedByUserId,
                 cancellationToken);
-        context.RestoreHistories.Add(new RestoreHistory
+        // The waiting record is still there when the database was not replaced.
+        var history = await context.RestoreHistories.FirstOrDefaultAsync(
+            item => item.Id == request.RestoreHistoryId &&
+                    item.Status == "PendingRestart" &&
+                    item.ChecksumSha256 == request.ChecksumSha256,
+            cancellationToken);
+        if (history == null)
         {
-            BackupFilePath = request.OriginalBackupFilePath,
-            SafetyBackupFilePath = request.SafetyBackupFilePath,
-            RestoredDatabasePath = request.TargetDatabasePath,
-            RequestedByUserId = request.RequestedByUserId,
-            RequestedByUserName = request.RequestedByUserName,
-            StartedAt = request.RequestedAt,
-            FinishedAt = result.FinishedAt,
-            Status = result.Status,
-            Reason = request.Reason,
-            ErrorMessage = string.IsNullOrWhiteSpace(result.ErrorMessage)
-                ? null
-                : result.ErrorMessage,
-            RolledBack = result.RolledBack,
-            ChecksumSha256 = request.ChecksumSha256,
-            MetadataJson = json
-        });
+            history = new RestoreHistory();
+            context.RestoreHistories.Add(history);
+        }
+
+        history.BackupFilePath = request.OriginalBackupFilePath;
+        history.SafetyBackupFilePath = request.SafetyBackupFilePath;
+        history.RestoredDatabasePath = request.TargetDatabasePath;
+        history.RequestedByUserId = request.RequestedByUserId;
+        history.RequestedByUserName = request.RequestedByUserName;
+        history.StartedAt = request.RequestedAt;
+        history.FinishedAt = result.FinishedAt;
+        history.Status = result.Status;
+        history.Reason = request.Reason;
+        history.ErrorMessage = string.IsNullOrWhiteSpace(result.ErrorMessage) ? null : result.ErrorMessage;
+        history.RolledBack = result.RolledBack;
+        history.ChecksumSha256 = request.ChecksumSha256;
+        history.MetadataJson = json;
         context.ActivityLogs.Add(new ActivityLog
         {
             Action = result.Succeeded

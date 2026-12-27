@@ -1,65 +1,77 @@
 <Window x:Class="KicsitLibrary.Desktop.Views.DocumentDetailsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Document Details"
-        Width="620" Height="600"
-        WindowStartupLocation="CenterOwner"
-        Background="{StaticResource BgBrush}">
-    <ScrollViewer>
-        <Border Style="{StaticResource CardStyle}" Margin="15">
-            <StackPanel>
-                <TextBlock Text="{Binding Details.DocumentTitle}" FontSize="22" FontWeight="Bold"
-                           Foreground="{StaticResource PrimaryBrush}" Margin="0,0,0,12"/>
-
-                <UniformGrid Columns="2">
-                    <TextBlock Text="Document Type" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.DocumentType}"/>
-                    <TextBlock Text="Version" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.VersionNumber}"/>
-                    <TextBlock Text="Original File" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.OriginalFileName}"/>
-                    <TextBlock Text="Stored File" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.StoredFileName}"/>
-                    <TextBlock Text="Size" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.FileSizeBytes, StringFormat={}{0:N0} bytes}"/>
-                    <TextBlock Text="Uploaded By" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.UploadedBy}"/>
-                    <TextBlock Text="Upload Date" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.UploadDate, StringFormat={}{0:dd-MMM-yyyy}}"/>
-                    <TextBlock Text="Expiry Date" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.ExpiryDate, StringFormat={}{0:dd-MMM-yyyy}}"/>
-                    <TextBlock Text="Status" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.ActiveStatus}"/>
-                    <TextBlock Text="Content Type" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.ContentType}"/>
-                    <TextBlock Text="SHA256" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.FileSha256}" TextWrapping="Wrap"/>
-                    <TextBlock Text="Related Entity" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.RelatedEntityType}"/>
-                    <TextBlock Text="Related Entity Id" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.RelatedEntityId}"/>
-                    <TextBlock Text="Deleted By" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.DeletedBy}"/>
-                    <TextBlock Text="Deleted Reason" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding Details.DeletedReason}" TextWrapping="Wrap"/>
-                </UniformGrid>
-
-                <TextBlock Text="Description" FontWeight="SemiBold" Margin="0,14,0,2"/>
-                <TextBlock Text="{Binding Details.Description}" TextWrapping="Wrap"/>
-
-                <TextBlock Text="Remarks" FontWeight="SemiBold" Margin="0,14,0,2"/>
-                <TextBlock Text="{Binding Details.Remarks}" TextWrapping="Wrap"/>
-
-                <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"
-                           Foreground="{StaticResource SecondaryBrush}" Margin="0,14,0,12"/>
-
-                <WrapPanel HorizontalAlignment="Right">
-                    <Button Content="Open Document" Command="{Binding OpenCommand}" Style="{StaticResource PrimaryButton}"
-                            ToolTip="Open the stored document after authorization and file checks." Margin="0,0,8,0"/>
-                    <Button Content="Copy To" Command="{Binding CopyToCommand}" Style="{StaticResource SecondaryButton}"
-                            ToolTip="Copy this document to another folder."/>
-                </WrapPanel>
+        xmlns:local="clr-namespace:KicsitLibrary.Desktop"
+        xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers"
+        Title="Document Details" Width="680" Height="600" MinWidth="560" MinHeight="420"
+        ResizeMode="CanResize" Style="{StaticResource AppWindowStyle}"
+        helpers:DialogBehavior.CloseWithViewModel="True">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="{Binding Details.DocumentTitle}" Style="{StaticResource TitleTextStyle}"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                    <WrapPanel>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Type" Width="285">
+                            <TextBlock Text="{Binding Details.DocumentType, Converter={local:WordsConverter}}" Style="{StaticResource BaseTextBlockStyle}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Version" Width="285">
+                            <TextBlock Text="{Binding Details.VersionNumber}" Style="{StaticResource BaseTextBlockStyle}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="File" Width="285">
+                            <TextBlock Text="{Binding Details.OriginalFileName}" Style="{StaticResource CopyTextStyle}" ToolTip="Click to copy"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Size (bytes)" Width="285">
+                            <TextBlock Text="{Binding Details.FileSizeBytes, StringFormat='{}{0:N0}'}" Style="{StaticResource BaseTextBlockStyle}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Uploaded by" Width="285">
+                            <TextBlock Text="{Binding Details.UploadedBy}" Style="{StaticResource BaseTextBlockStyle}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Uploaded" Width="285">
+                            <TextBlock Text="{Binding Details.UploadDate, Converter={local:LocalTimeConverter}}" Style="{StaticResource BaseTextBlockStyle}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Expiry date" Width="285">
+                            <TextBlock Text="{Binding Details.ExpiryDate, StringFormat='{}{0:dd-MMM-yyyy}'}" Style="{StaticResource BaseTextBlockStyle}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Status" Width="285">
+                            <TextBlock Text="{Binding Details.ActiveStatus}" Style="{StaticResource BaseTextBlockStyle}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Related record" Width="285">
+                            <TextBlock Text="{Binding Details.RelatedEntityType}" Style="{StaticResource BaseTextBlockStyle}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Record number" Width="285">
+                            <TextBlock Text="{Binding Details.RelatedEntityId}" Style="{StaticResource CopyTextStyle}" ToolTip="Click to copy"/>
+                        </HeaderedContentControl>
+                    </WrapPanel>
+                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Description">
+                        <TextBlock Text="{Binding Details.Description}" Style="{StaticResource BaseTextBlockStyle}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Remarks">
+                        <TextBlock Text="{Binding Details.Remarks}" Style="{StaticResource BaseTextBlockStyle}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="File check">
+                        <TextBlock Text="{Binding Details.FileStatusMessage}" Style="{StaticResource BaseTextBlockStyle}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Checksum (SHA 256)">
+                        <TextBlock Text="{Binding Details.FileSha256}" Style="{StaticResource CopyTextStyle}" ToolTip="Click to copy"/>
+                    </HeaderedContentControl>
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MessagesTemplate}" Focusable="False"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Open" Command="{Binding OpenCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
+                <Button Content="Save a Copy" Command="{Binding CopyToCommand}" Margin="0,0,8,0"/>
+                <Button Content="Close" Command="{Binding CloseCommand}" Margin="0" IsCancel="True"/>
             </StackPanel>
-        </Border>
-    </ScrollViewer>
+        </StackPanel>
+    </Grid>
 </Window>

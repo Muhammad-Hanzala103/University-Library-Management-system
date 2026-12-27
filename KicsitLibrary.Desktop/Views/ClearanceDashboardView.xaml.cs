@@ -1,11 +1,12 @@
 using System.Windows.Controls;
 
-namespace KicsitLibrary.Desktop.Views;
-
-public partial class ClearanceDashboardView : UserControl
+namespace KicsitLibrary.Desktop.Views
 {
-    public ClearanceDashboardView()
+    public partial class ClearanceDashboardView : UserControl
     {
-        InitializeComponent();
+        public ClearanceDashboardView()
+        {
+            InitializeComponent();
+        }
     }
 }

@@ -85,6 +85,9 @@ public sealed class StockVerificationService(
         var mismatch = entry.ExpectedStatus != actualStatus;
         if (mismatch && string.IsNullOrWhiteSpace(remarks)) return Failure("Verification remarks are required when actual status differs.");
         if (reconcile && string.IsNullOrWhiteSpace(reconciliationReason)) return Failure("Reconciliation reason is required.");
+        if (reconcile && actualStatus != BookStatus.Issued &&
+            await context.IssueRecords.AnyAsync(x => x.BookCopyId == bookCopyId && x.ReceiveRecord == null, cancellationToken))
+            return Failure("This copy has an open loan. Receive it on the Receive Material page before reconciling it.");
         var user = authenticationService.CurrentUser!;
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         entry.ActualStatus = actualStatus; entry.IsMismatch = mismatch; entry.VerificationRemarks = remarks?.Trim();

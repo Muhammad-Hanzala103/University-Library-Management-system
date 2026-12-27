@@ -1,11 +1,12 @@
 using System.Windows.Controls;
 
-namespace KicsitLibrary.Desktop.Views;
-
-public partial class DocumentManagementView : UserControl
+namespace KicsitLibrary.Desktop.Views
 {
-    public DocumentManagementView()
+    public partial class DocumentManagementView : UserControl
     {
-        InitializeComponent();
+        public DocumentManagementView()
+        {
+            InitializeComponent();
+        }
     }
 }

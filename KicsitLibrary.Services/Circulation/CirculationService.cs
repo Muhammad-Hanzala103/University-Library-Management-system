@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -8,20 +9,31 @@ using KicsitLibrary.Core.Enums;
 using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Data;
+using KicsitLibrary.Services.Reservations;
 
 namespace KicsitLibrary.Services.Circulation
 {
     public class CirculationService : ICirculationService
     {
+        private const string EligibleMessage = "Eligible";
+
         private readonly KicsitLibraryDbContext _context;
         private readonly IActivityLogService _logService;
         private readonly INotificationService? _notificationService;
+        private readonly IPermissionService? _permissionService;
+        private readonly ReservationQueueProcessor _queueProcessor;
 
-        public CirculationService(KicsitLibraryDbContext context, IActivityLogService logService, INotificationService? notificationService = null)
+        public CirculationService(
+            KicsitLibraryDbContext context,
+            IActivityLogService logService,
+            INotificationService? notificationService = null,
+            IPermissionService? permissionService = null)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _logService = logService ?? throw new ArgumentNullException(nameof(logService));
             _notificationService = notificationService;
+            _permissionService = permissionService;
+            _queueProcessor = new ReservationQueueProcessor(context, notificationService);
         }
 
         // ==========================================
@@ -32,8 +44,9 @@ namespace KicsitLibrary.Services.Circulation
             if (string.IsNullOrWhiteSpace(accessionNumber)) return null;
             var trimmed = accessionNumber.Trim().ToLowerInvariant();
             return await _context.BookCopies
-                .Include(bc => bc.BookMaster)
-                .FirstOrDefaultAsync(bc => bc.AccessionNumber.ToLower() == trimmed && !bc.IsDeleted);
+                .Include(bc => bc.BookMaster).ThenInclude(bm => bm.Publisher)
+                .Include(bc => bc.BookMaster).ThenInclude(bm => bm.BookAuthors).ThenInclude(ba => ba.Author)
+                .FirstOrDefaultAsync(bc => bc.AccessionNumber.ToLower() == trimmed);
         }
 
         public async Task<object?> GetMemberDetailsAsync(string identifier, MemberType type)
@@ -43,168 +56,166 @@ namespace KicsitLibrary.Services.Circulation
             if (type == MemberType.Student)
             {
                 return await _context.Students
-                    .FirstOrDefaultAsync(s => s.RegistrationNumber.ToLower() == trimmed && !s.IsDeleted);
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.RegistrationNumber.ToLower() == trimmed);
             }
-            else
-            {
-                return await _context.FacultyStaff
-                    .FirstOrDefaultAsync(fs => fs.PersonnelNumber.ToLower() == trimmed && !fs.IsDeleted);
-            }
+
+            return await _context.FacultyStaff
+                .AsNoTracking()
+                .FirstOrDefaultAsync(fs => fs.PersonnelNumber.ToLower() == trimmed);
         }
 
         public async Task<IEnumerable<IssueRecord>> GetActiveIssuesByMemberAsync(int memberId, MemberType memberType)
         {
-            var query = _context.IssueRecords
+            return await ActiveIssues(memberId, memberType)
+                .AsNoTracking()
                 .Include(i => i.BookCopy)
                 .ThenInclude(bc => bc.BookMaster)
-                .Where(i => i.MemberType == memberType && i.ReceiveRecord == null && !i.IsDeleted);
+                .OrderBy(i => i.ExpectedReturnDate)
+                .ToListAsync();
+        }
 
-            if (memberType == MemberType.Student)
+        public async Task<IssueRecord?> GetActiveIssueAsync(string accessionNumber)
+        {
+            if (string.IsNullOrWhiteSpace(accessionNumber)) return null;
+            var trimmed = accessionNumber.Trim().ToLowerInvariant();
+            return await _context.IssueRecords
+                .AsNoTracking()
+                .Include(ir => ir.BookCopy).ThenInclude(bc => bc.BookMaster)
+                .Include(ir => ir.Student)
+                .Include(ir => ir.FacultyStaff)
+                .FirstOrDefaultAsync(ir => ir.AccessionNumber.ToLower() == trimmed && ir.ReceiveRecord == null);
+        }
+
+        public async Task<int> GetWaitingReservationCountAsync(int bookMasterId) =>
+            await _context.Reservations.CountAsync(r =>
+                r.BookMasterId == bookMasterId && r.Status == ReservationStatus.Pending);
+
+        public async Task<string?> GetCopyBlockReasonAsync(BookCopy copy, int? memberId, MemberType memberType)
+        {
+            ArgumentNullException.ThrowIfNull(copy);
+            if (copy.AvailabilityStatus == BookStatus.Available)
             {
-                query = query.Where(i => i.StudentId == memberId);
-            }
-            else
-            {
-                query = query.Where(i => i.FacultyStaffId == memberId);
+                return null;
             }
 
-            return await query.ToListAsync();
+            if (copy.AvailabilityStatus != BookStatus.Reserved)
+            {
+                return $"Copy {copy.AccessionNumber} is not available. Status: {copy.AvailabilityStatus}.";
+            }
+
+            var holder = await _context.Reservations
+                .AsNoTracking()
+                .Include(r => r.Student)
+                .Include(r => r.FacultyStaff)
+                .FirstOrDefaultAsync(r =>
+                    r.BookMasterId == copy.BookMasterId &&
+                    r.AccessionNumber == copy.AccessionNumber &&
+                    r.Status == ReservationStatus.Available);
+            if (holder != null && memberId.HasValue && holder.MemberType == memberType &&
+                (memberType == MemberType.Student ? holder.StudentId : holder.FacultyStaffId) == memberId)
+            {
+                return null;
+            }
+
+            var name = holder?.Student?.Name ?? holder?.FacultyStaff?.Name;
+            return name == null
+                ? $"Copy {copy.AccessionNumber} is not available. It is marked as reserved."
+                : $"Copy {copy.AccessionNumber} is not available. It is being held for {name}.";
         }
 
         public async Task<(int CurrentIssuedCount, int MaxAllowedLimit, decimal PendingFinesTotal, bool HasActiveOverdue, string EligibilityMessage)> CheckMemberEligibilityAsync(int memberId, MemberType memberType)
         {
-            int currentIssued = 0;
-            int maxAllowed = 3; // default student limit
-            decimal pendingFines = 0;
-            bool hasOverdue = false;
-            bool isActive = true;
-            string message = "Eligible";
+            bool isActive;
+            bool isCleared;
+            int maxAllowed;
 
-            // 1. Get Limits from SystemSettings
-            var settings = await _context.SystemSettings.ToListAsync();
-            var studentLimitVal = settings.FirstOrDefault(s => s.Key == "StudentIssueLimit")?.Value;
-            var facultyLimitVal = settings.FirstOrDefault(s => s.Key == "FacultyIssueLimit")?.Value;
-            var staffLimitVal = settings.FirstOrDefault(s => s.Key == "StaffIssueLimit")?.Value;
-
-            int.TryParse(studentLimitVal ?? "3", out int studentLimit);
-            int.TryParse(facultyLimitVal ?? "10", out int facultyLimit);
-            int.TryParse(staffLimitVal ?? "5", out int staffLimit);
-
-            // 2. Load member details and check active status
             if (memberType == MemberType.Student)
             {
-                var student = await _context.Students
-                    .Include(s => s.IssueRecords).ThenInclude(ir => ir.ReceiveRecord)
-                    .Include(s => s.Fines)
-                    .FirstOrDefaultAsync(s => s.Id == memberId && !s.IsDeleted);
-
-                if (student != null)
-                {
-                    isActive = student.ActiveStatus;
-                    maxAllowed = studentLimit;
-                    
-                    // Count active issues (where ReceiveRecord is null)
-                    currentIssued = student.IssueRecords.Count(ir => ir.ReceiveRecord == null);
-                    
-                    // Check for overdue
-                    hasOverdue = student.IssueRecords.Any(ir => ir.ReceiveRecord == null && DateTime.UtcNow > ir.ExpectedReturnDate);
-
-                    // Pending Fines
-                    pendingFines = student.Fines
-                        .Where(f => !f.IsDeleted && f.PaymentStatus != FineStatus.Paid && f.PaymentStatus != FineStatus.Waived)
-                        .Sum(f => f.RemainingAmount);
-                }
-                else
-                {
-                    isActive = false;
-                }
+                var student = await _context.Students.AsNoTracking()
+                    .Where(s => s.Id == memberId)
+                    .Select(s => new { s.ActiveStatus, s.ClearanceStatus })
+                    .FirstOrDefaultAsync();
+                isActive = student?.ActiveStatus ?? false;
+                isCleared = student?.ClearanceStatus == ClearanceStatus.Cleared;
+                maxAllowed = await ReadIntAsync("StudentIssueLimit", 3);
             }
             else
             {
-                var fs = await _context.FacultyStaff
-                    .Include(fs => fs.IssueRecords).ThenInclude(ir => ir.ReceiveRecord)
-                    .Include(fs => fs.Fines)
-                    .FirstOrDefaultAsync(fs => fs.Id == memberId && !fs.IsDeleted);
-
-                if (fs != null)
-                {
-                    isActive = fs.ActiveStatus;
-                    maxAllowed = fs.FacultyType == FacultyType.Staff ? staffLimit : facultyLimit;
-                    
-                    currentIssued = fs.IssueRecords.Count(ir => ir.ReceiveRecord == null);
-                    hasOverdue = fs.IssueRecords.Any(ir => ir.ReceiveRecord == null && DateTime.UtcNow > ir.ExpectedReturnDate);
-
-                    pendingFines = fs.Fines
-                        .Where(f => !f.IsDeleted && f.PaymentStatus != FineStatus.Paid && f.PaymentStatus != FineStatus.Waived)
-                        .Sum(f => f.RemainingAmount);
-                }
-                else
-                {
-                    isActive = false;
-                }
+                var member = await _context.FacultyStaff.AsNoTracking()
+                    .Where(fs => fs.Id == memberId)
+                    .Select(fs => new { fs.ActiveStatus, fs.ClearanceStatus, fs.FacultyType })
+                    .FirstOrDefaultAsync();
+                isActive = member?.ActiveStatus ?? false;
+                isCleared = member?.ClearanceStatus == ClearanceStatus.Cleared;
+                maxAllowed = member?.FacultyType == FacultyType.Staff
+                    ? await ReadIntAsync("StaffIssueLimit", 5)
+                    : await ReadIntAsync("FacultyIssueLimit", 10);
             }
 
-            // 3. Formulate message
-            if (!isActive)
-            {
-                message = "Member account is deactivated or blocked.";
-            }
-            else if (hasOverdue)
-            {
-                message = "Member has outstanding overdue books that must be returned first.";
-            }
-            else if (pendingFines > 0)
-            {
-                message = $"Member has unpaid fines (Rs. {pendingFines:N0}) that must be settled.";
-            }
-            else if (currentIssued >= maxAllowed)
-            {
-                message = $"Member has reached the maximum borrowing limit of {maxAllowed} books.";
-            }
+            var dueDates = await ActiveIssues(memberId, memberType)
+                .AsNoTracking()
+                .Select(ir => ir.ExpectedReturnDate)
+                .ToListAsync();
+            var now = DateTime.UtcNow;
+            var hasOverdue = dueDates.Any(due => OverdueCalculator.CalculateOverdueDaysFromUtc(due, now) > 0);
 
-            return (currentIssued, maxAllowed, pendingFines, hasOverdue, message);
+            // SQLite cannot sum decimals, so the amounts are added in memory.
+            var pendingFines = (await _context.Fines.AsNoTracking()
+                .Where(f => (memberType == MemberType.Student ? f.StudentId : f.FacultyStaffId) == memberId &&
+                            f.PaymentStatus != FineStatus.Paid && f.PaymentStatus != FineStatus.Waived)
+                .Select(f => f.RemainingAmount)
+                .ToListAsync()).Sum();
+
+            var message = !isActive
+                ? "Member account is deactivated or blocked."
+                : isCleared
+                    ? "Member has already been library cleared."
+                    : hasOverdue
+                        ? "Member has outstanding overdue books that must be returned first."
+                        : pendingFines > 0
+                            ? $"Member has unpaid fines (Rs. {pendingFines:N0}) that must be settled."
+                            : dueDates.Count >= maxAllowed
+                                ? $"Member has reached the maximum borrowing limit of {maxAllowed} books."
+                                : EligibleMessage;
+            return (dueDates.Count, maxAllowed, pendingFines, hasOverdue, message);
         }
+
+        public Task<int> GetIssueDaysAsync() => ReadIntAsync("DefaultIssueDays", 14);
+
+        public Task<decimal> GetReplacementSurchargeAsync() =>
+            ReadDecimalAsync("LostDamageSurcharge", ReturnFineCalculator.DefaultSurcharge);
 
         // ==========================================
         // CIRCULATION TRANSITIONS
         // ==========================================
         public async Task<IssueRecord> IssueBookAsync(string accessionNumber, int memberId, MemberType memberType, int issuedByUserId)
         {
-            // 1. Get Book Copy details
+            await RequireAsync(Permissions.IssueBook);
             if (string.IsNullOrWhiteSpace(accessionNumber))
             {
                 throw new ArgumentException("Accession number is required.");
             }
-            var trimmed = accessionNumber.Trim().ToLowerInvariant();
-            var copy = await _context.BookCopies
-                .Include(bc => bc.BookMaster)
-                .FirstOrDefaultAsync(bc => bc.AccessionNumber.ToLower() == trimmed && !bc.IsDeleted);
 
+            var copy = await GetCopyDetailsForCirculationAsync(accessionNumber);
             if (copy == null)
             {
                 throw new InvalidOperationException($"Book copy with Accession Number '{accessionNumber.Trim()}' does not exist.");
             }
 
-            if (copy.AvailabilityStatus != BookStatus.Available)
+            var blockReason = await GetCopyBlockReasonAsync(copy, memberId, memberType);
+            if (blockReason != null)
             {
-                throw new InvalidOperationException($"Book copy '{copy.AccessionNumber}' is currently not available. Status: {copy.AvailabilityStatus}");
+                throw new InvalidOperationException(blockReason);
             }
 
-            // 2. Validate member eligibility
             var eligibility = await CheckMemberEligibilityAsync(memberId, memberType);
-            if (eligibility.EligibilityMessage != "Eligible")
+            if (eligibility.EligibilityMessage != EligibleMessage)
             {
                 throw new InvalidOperationException($"Checkout Blocked: {eligibility.EligibilityMessage}");
             }
 
-            // 3. Load System Settings for duration & daily fine rate
-            var defaultIssueDaysVal = (await _context.SystemSettings.FirstOrDefaultAsync(s => s.Key == "DefaultIssueDays"))?.Value ?? "14";
-            var finePerDayVal = (await _context.SystemSettings.FirstOrDefaultAsync(s => s.Key == "FinePerDay"))?.Value ?? "10";
-
-            int.TryParse(defaultIssueDaysVal, out int issueDays);
-            decimal.TryParse(finePerDayVal, out decimal finePerDay);
-
-            // 4. Create IssueRecord
+            var now = DateTime.UtcNow;
             var issueRecord = new IssueRecord
             {
                 AccessionNumber = copy.AccessionNumber,
@@ -212,311 +223,276 @@ namespace KicsitLibrary.Services.Circulation
                 MemberType = memberType,
                 StudentId = memberType == MemberType.Student ? memberId : null,
                 FacultyStaffId = memberType == MemberType.FacultyStaff ? memberId : null,
-                IssueDate = DateTime.UtcNow,
-                ExpectedReturnDate = DateTime.UtcNow.AddDays(issueDays),
-                FinePerDay = finePerDay,
+                IssueDate = now,
+                ExpectedReturnDate = now.AddDays(await GetIssueDaysAsync()),
+                FinePerDay = await ReadDecimalAsync("FinePerDay", 10),
                 IssuedByUserId = issuedByUserId
             };
 
-            // Update BookCopy status
             copy.AvailabilityStatus = BookStatus.Issued;
+            copy.CurrentHolderType = memberType.ToString();
+            copy.CurrentHolderId = memberId;
+            copy.LastIssuedDate = now;
+            var freedCopy = await CompleteMemberReservationAsync(copy, memberId, memberType);
 
-            await _context.IssueRecords.AddAsync(issueRecord);
+            _context.IssueRecords.Add(issueRecord);
             await _context.SaveChangesAsync();
+            if (freedCopy != null)
+            {
+                await _queueProcessor.HoldForNextMemberAsync(freedCopy, issuedByUserId);
+            }
 
-            // Log Transaction
             var memberLabel = memberType == MemberType.Student ? $"Student ID {memberId}" : $"Faculty ID {memberId}";
-            await _logService.LogActivityAsync("Book Checkout", $"Book {accessionNumber} successfully checked out to {memberLabel}.", issuedByUserId);
-
+            await _logService.LogActivityAsync(
+                "Book Checkout",
+                $"Book {copy.AccessionNumber} successfully checked out to {memberLabel}.",
+                issuedByUserId);
             return issueRecord;
         }
 
         public async Task<ReceiveRecord> ReceiveBookAsync(string accessionNumber, string condition, decimal collectedAmount, string? waiverReason, string? remarks, int receivedByUserId)
         {
-            // 1. Get active issue record
+            await RequireAsync(Permissions.ReceiveBook);
             if (string.IsNullOrWhiteSpace(accessionNumber))
             {
                 throw new ArgumentException("Accession number is required.");
             }
+
+            if (collectedAmount < 0)
+            {
+                throw new ArgumentException("The collected amount cannot be negative.");
+            }
+
             var trimmed = accessionNumber.Trim().ToLowerInvariant();
             var issueRecord = await _context.IssueRecords
                 .Include(ir => ir.BookCopy).ThenInclude(bc => bc.BookMaster)
                 .Include(ir => ir.ReceiveRecord)
-                .FirstOrDefaultAsync(ir => ir.AccessionNumber.ToLower() == trimmed && ir.ReceiveRecord == null && !ir.IsDeleted);
-
+                .FirstOrDefaultAsync(ir => ir.AccessionNumber.ToLower() == trimmed && ir.ReceiveRecord == null);
             if (issueRecord == null)
             {
-                throw new InvalidOperationException($"No active borrow record found for Accession Number '{accessionNumber}'.");
+                throw new InvalidOperationException($"No active borrow record found for Accession Number '{accessionNumber.Trim()}'.");
             }
 
-            // 2. Calculate overdue details & fines
             var receivedAt = DateTime.UtcNow;
-            var lateDays = OverdueCalculator.CalculateOverdueDays(issueRecord.ExpectedReturnDate, receivedAt);
-            var calculatedFine = OverdueCalculator.CalculateFine(lateDays, issueRecord.FinePerDay);
-
-            // If lost or damaged, add purchase price + admin surcharge (Rs. 200)
-            if (condition == "Lost" || condition == "Damaged")
+            var fine = ReturnFineCalculator.Calculate(
+                issueRecord.ExpectedReturnDate,
+                receivedAt,
+                issueRecord.FinePerDay,
+                condition,
+                issueRecord.BookCopy.BookMaster.PurchasePrice,
+                await GetReplacementSurchargeAsync());
+            if (collectedAmount > fine.Total)
             {
-                var bookPrice = issueRecord.BookCopy.BookMaster.PurchasePrice;
-                calculatedFine += bookPrice + 200;
+                throw new ArgumentException($"The collected amount cannot be more than the fine of Rs. {fine.Total:N0}.");
             }
 
-            // 3. Process fines if any
-            if (calculatedFine > 0)
+            var remaining = fine.Total - collectedAmount;
+            var isWaived = remaining > 0 && !string.IsNullOrWhiteSpace(waiverReason);
+            if (isWaived)
             {
-                decimal waivedAmt = 0;
-                decimal remaining = Math.Max(0, calculatedFine - Math.Max(0, collectedAmount));
-
-                if (remaining > 0 && !string.IsNullOrWhiteSpace(waiverReason))
-                {
-                    waivedAmt = remaining;
-                    remaining = 0;
-                }
-
-                var fineRecord = new Fine
-                {
-                    FineRecordNumber = $"FINE-{Guid.NewGuid().ToString()[..8].ToUpperInvariant()}",
-                    MemberType = issueRecord.MemberType,
-                    StudentId = issueRecord.StudentId,
-                    FacultyStaffId = issueRecord.FacultyStaffId,
-                    IssueRecordId = issueRecord.Id,
-                    AccessionNumber = accessionNumber,
-                    FineType = condition == "Normal" ? "Overdue" : condition,
-                    FinePerDay = issueRecord.FinePerDay,
-                    DaysOverdue = lateDays,
-                    FineAmount = calculatedFine,
-                    PaidAmount = collectedAmount,
-                    WaivedAmount = waivedAmt,
-                    WaiverReason = waiverReason,
-                    RemainingAmount = remaining,
-                    PaymentStatus = remaining == 0 ? (waivedAmt > 0 ? FineStatus.Waived : FineStatus.Paid) : FineStatus.Partial,
-                    PaymentDate = collectedAmount > 0 ? DateTime.UtcNow : null,
-                    CollectedByUserId = collectedAmount > 0 ? receivedByUserId : null
-                };
-
-                await _context.Fines.AddAsync(fineRecord);
+                await RequireAsync(Permissions.ManageFines);
             }
 
-            // 4. Create Receive Record
+            if (fine.Total > 0)
+            {
+                _context.Fines.Add(CreateFine(
+                    issueRecord,
+                    condition,
+                    fine,
+                    collectedAmount,
+                    isWaived ? remaining : 0,
+                    waiverReason,
+                    receivedAt,
+                    receivedByUserId));
+            }
+
             var receiveRecord = new ReceiveRecord
             {
                 IssueRecordId = issueRecord.Id,
                 ReceiveDate = receivedAt,
-                FineType = condition == "Normal" ? "Overdue" : condition,
-                FineAmount = calculatedFine,
+                FineType = condition == ReturnFineCalculator.NormalCondition ? "Overdue" : condition,
+                FineAmount = fine.Total,
                 Reason = condition,
                 Remarks = remarks,
                 BookConditionAfterReturn = condition,
-                FineCollectedOrUnpaid = collectedAmount >= calculatedFine ? "Paid" : (!string.IsNullOrWhiteSpace(waiverReason) ? "Waived" : "Unpaid"),
+                FineCollectedOrUnpaid = collectedAmount >= fine.Total ? "Paid" : isWaived ? "Waived" : "Unpaid",
                 FineWaiverReason = waiverReason,
                 ReceivedByUserId = receivedByUserId
             };
+            _context.ReceiveRecords.Add(receiveRecord);
 
-            // Update Book Copy status
             var copy = issueRecord.BookCopy;
-            if (condition == "Lost")
+            copy.AvailabilityStatus = condition switch
             {
-                copy.AvailabilityStatus = BookStatus.Lost;
-            }
-            else if (condition == "Damaged")
-            {
-                copy.AvailabilityStatus = BookStatus.Damaged;
-            }
-            else
-            {
-                copy.AvailabilityStatus = BookStatus.Available;
-            }
-
-            await _context.ReceiveRecords.AddAsync(receiveRecord);
+                ReturnFineCalculator.LostCondition => BookStatus.Lost,
+                ReturnFineCalculator.DamagedCondition => BookStatus.Damaged,
+                _ => BookStatus.Available
+            };
+            copy.PhysicalCondition = condition;
+            copy.CurrentHolderType = null;
+            copy.CurrentHolderId = null;
+            copy.LastReceivedDate = receivedAt;
             await _context.SaveChangesAsync();
 
-            // Handle active reservation queue if copy is available
-            if (copy.AvailabilityStatus == BookStatus.Available && _notificationService != null)
-            {
-                var reservation = await _context.Reservations
-                    .Include(r => r.BookMaster)
-                    .Include(r => r.Student)
-                    .Include(r => r.FacultyStaff)
-                    .Where(r => r.BookMasterId == copy.BookMasterId && !r.IsDeleted && (r.Status == ReservationStatus.Pending || r.Status == ReservationStatus.Available))
-                    .OrderBy(r => r.ReservationDate)
-                    .ThenBy(r => r.Id)
-                    .FirstOrDefaultAsync();
-
-                if (reservation != null && reservation.Status == ReservationStatus.Pending)
-                {
-                    reservation.Status = ReservationStatus.Available;
-                    
-                    // Expiry days
-                    var expiryDaysVal = (await _context.SystemSettings.FirstOrDefaultAsync(s => s.Key == "ReservationExpiryDays"))?.Value ?? "3";
-                    int.TryParse(expiryDaysVal, out int expDays);
-                    if (expDays <= 0) expDays = 3;
-                    reservation.ExpiryDate = DateTime.UtcNow.AddDays(expDays);
-                    
-                    reservation.Remarks = (string.IsNullOrEmpty(reservation.Remarks) ? "" : reservation.Remarks + "; ") + "A copy is available for collection.";
-                    
-                    await _context.SaveChangesAsync();
-
-                    // Create notification records
-                    await _notificationService.CreateReservationAvailableNotificationsAsync(reservation, receivedByUserId);
-
-                    // Find and send the email notification immediately
-                    var pendingEmail = await _context.NotificationRecords
-                        .FirstOrDefaultAsync(nr => nr.StudentId == reservation.StudentId 
-                                                && nr.FacultyStaffId == reservation.FacultyStaffId
-                                                && nr.NotificationType == NotificationType.ReservationAvailableReminder 
-                                                && nr.Channel == "Email" 
-                                                && nr.Status == NotificationStatus.Pending);
-                    if (pendingEmail != null)
-                    {
-                        await _notificationService.SendNotificationAsync(pendingEmail.Id, receivedByUserId);
-                    }
-                }
-            }
-
-            // Log Transaction
-            await _logService.LogActivityAsync("Book Check-in", $"Book {accessionNumber} returned in {condition} condition. Fine: Rs. {calculatedFine:N0}.", receivedByUserId);
-
+            await _logService.LogActivityAsync(
+                "Book Check-in",
+                $"Book {copy.AccessionNumber} returned in {condition} condition. Fine: Rs. {fine.Total:N0}.",
+                receivedByUserId);
+            await ServeReservationQueueAsync(copy, receivedByUserId);
             return receiveRecord;
         }
 
         public async Task<IssueRecord> RenewBookAsync(int issueRecordId, int renewedByUserId)
         {
+            await RequireAsync(Permissions.IssueBook);
             var record = await _context.IssueRecords
                 .Include(ir => ir.BookCopy)
-                .FirstOrDefaultAsync(ir => ir.Id == issueRecordId && ir.ReceiveRecord == null && !ir.IsDeleted);
-
+                .FirstOrDefaultAsync(ir => ir.Id == issueRecordId && ir.ReceiveRecord == null);
             if (record == null)
             {
                 throw new InvalidOperationException("Active issue record not found.");
             }
 
-            // Check if there is a pending reservation for this BookMaster
-            var hasReservation = await _context.Reservations
-                .AnyAsync(r => r.BookMasterId == record.BookCopy.BookMasterId && r.Status == ReservationStatus.Pending && !r.IsDeleted);
+            if (OverdueCalculator.CalculateOverdueDaysFromUtc(record.ExpectedReturnDate, DateTime.UtcNow) > 0)
+            {
+                throw new InvalidOperationException("Renewal Denied: This loan is overdue. Return the book and settle the fine first.");
+            }
 
-            if (hasReservation)
+            if (await GetWaitingReservationCountAsync(record.BookCopy.BookMasterId) > 0)
             {
                 throw new InvalidOperationException("Renewal Denied: This book has a pending hold reservation by another member.");
             }
 
-            // Extend duration
-            var defaultIssueDaysVal = (await _context.SystemSettings.FirstOrDefaultAsync(s => s.Key == "DefaultIssueDays"))?.Value ?? "14";
-            int.TryParse(defaultIssueDaysVal, out int days);
-
-            record.ExpectedReturnDate = DateTime.UtcNow.AddDays(days);
+            record.ExpectedReturnDate = DateTime.UtcNow.AddDays(await GetIssueDaysAsync());
             record.UpdatedAt = DateTime.UtcNow;
-
             await _context.SaveChangesAsync();
+            await _logService.LogActivityAsync(
+                "Book Renewal",
+                $"Extended loan for copy {record.AccessionNumber} to {record.ExpectedReturnDate.ToLocalTime():dd-MMM-yyyy}.",
+                renewedByUserId);
+            return record;
+        }
 
-            await _logService.LogActivityAsync("Book Renewal", $"Extended loan for copy {record.AccessionNumber} to {record.ExpectedReturnDate:dd-MMM-yyyy}.", renewedByUserId);
+        // ==========================================
+        // HELPERS
+        // ==========================================
+        private static Fine CreateFine(
+            IssueRecord issue,
+            string condition,
+            ReturnFine fine,
+            decimal collected,
+            decimal waived,
+            string? waiverReason,
+            DateTime receivedAt,
+            int userId)
+        {
+            var balance = fine.Total - collected - waived;
+            var record = new Fine
+            {
+                FineRecordNumber = FineNumbers.CreateFineNumber(),
+                MemberType = issue.MemberType,
+                StudentId = issue.StudentId,
+                FacultyStaffId = issue.FacultyStaffId,
+                IssueRecordId = issue.Id,
+                AccessionNumber = issue.AccessionNumber,
+                FineType = condition == ReturnFineCalculator.NormalCondition ? "Overdue" : condition,
+                FinePerDay = issue.FinePerDay,
+                DaysOverdue = fine.OverdueDays,
+                FineAmount = fine.Total,
+                PaidAmount = collected,
+                WaivedAmount = waived,
+                WaiverReason = waived > 0 ? waiverReason : null,
+                RemainingAmount = balance,
+                PaymentStatus = balance > 0
+                    ? collected > 0 ? FineStatus.Partial : FineStatus.Unpaid
+                    : waived > 0 ? FineStatus.Waived : FineStatus.Paid,
+                PaymentDate = collected > 0 ? receivedAt : null,
+                CollectedByUserId = collected > 0 ? userId : null
+            };
+            if (collected > 0)
+            {
+                record.Payments.Add(new FinePayment
+                {
+                    ReceiptNumber = FineNumbers.CreateReceiptNumber(),
+                    Amount = collected,
+                    BalanceAfterPayment = balance,
+                    PaidAt = receivedAt,
+                    CollectedByUserId = userId,
+                    Remarks = "Collected when the material was returned"
+                });
+            }
 
             return record;
         }
 
-        public async Task<Reservation> CreateReservationAsync(int bookMasterId, int memberId, MemberType memberType)
+        /// <summary>
+        /// Closes the member's own reservation for this title. Returns another copy that was held for it, if any.
+        /// </summary>
+        private async Task<BookCopy?> CompleteMemberReservationAsync(BookCopy copy, int memberId, MemberType memberType)
         {
-            // Verify book exists
-            var book = await _context.BookMasters.FindAsync(bookMasterId);
-            if (book == null || book.IsDeleted)
+            var reservation = await _context.Reservations.FirstOrDefaultAsync(r =>
+                r.BookMasterId == copy.BookMasterId &&
+                r.MemberType == memberType &&
+                (memberType == MemberType.Student ? r.StudentId : r.FacultyStaffId) == memberId &&
+                (r.Status == ReservationStatus.Pending || r.Status == ReservationStatus.Available));
+            if (reservation == null)
             {
-                throw new InvalidOperationException("Book catalog title does not exist.");
+                return null;
             }
 
-            var reservationExpiryVal = (await _context.SystemSettings.FirstOrDefaultAsync(s => s.Key == "ReservationExpiryDays"))?.Value ?? "3";
-            int.TryParse(reservationExpiryVal, out int expiryDays);
-
-            var reservation = new Reservation
-            {
-                BookMasterId = bookMasterId,
-                MemberType = memberType,
-                StudentId = memberType == MemberType.Student ? memberId : null,
-                FacultyStaffId = memberType == MemberType.FacultyStaff ? memberId : null,
-                ReservationDate = DateTime.UtcNow,
-                ExpiryDate = DateTime.UtcNow.AddDays(expiryDays),
-                Status = ReservationStatus.Pending
-            };
-
-            await _context.Reservations.AddAsync(reservation);
-            await _context.SaveChangesAsync();
-
-            await _logService.LogActivityAsync("Book Hold Request", $"Book ID {bookMasterId} put on hold for member.", 1);
-
-            return reservation;
+            var freedCopy = reservation.AccessionNumber == copy.AccessionNumber
+                ? null
+                : await _queueProcessor.ReleaseHeldCopyAsync(reservation);
+            reservation.Status = ReservationStatus.Issued;
+            reservation.AccessionNumber = copy.AccessionNumber;
+            return freedCopy;
         }
 
-        // ==========================================
-        // FINES BILLING MANAGEMENT
-        // ==========================================
-        public async Task<IEnumerable<Fine>> GetActiveFinesAsync(string? searchQuery)
+        private async Task ServeReservationQueueAsync(BookCopy copy, int userId)
         {
-            var query = _context.Fines
-                .Include(f => f.Student)
-                .Include(f => f.FacultyStaff)
-                .Include(f => f.IssueRecord).ThenInclude(ir => ir.BookCopy).ThenInclude(bc => bc.BookMaster)
-                .Where(f => !f.IsDeleted && f.RemainingAmount > 0);
-
-            if (!string.IsNullOrWhiteSpace(searchQuery))
+            if (_notificationService == null)
             {
-                var q = searchQuery.Trim().ToLowerInvariant();
-                query = query.Where(f => 
-                    f.AccessionNumber.Contains(q) || 
-                    f.FineRecordNumber.Contains(q) ||
-                    (f.Student != null && f.Student.Name.ToLower().Contains(q)) ||
-                    (f.FacultyStaff != null && f.FacultyStaff.Name.ToLower().Contains(q)));
+                return;
             }
 
-            return await query.OrderByDescending(f => f.CreatedAt).ToListAsync();
+            var held = await _queueProcessor.HoldForNextMemberAsync(copy, userId);
+            if (held == null)
+            {
+                return;
+            }
+
+            var pendingEmailId = await _context.NotificationRecords
+                .Where(nr => nr.DeduplicationKey == $"reservation:{held.Value.Reservation.Id}:available:email" &&
+                             nr.Status == NotificationStatus.Pending)
+                .Select(nr => (int?)nr.Id)
+                .FirstOrDefaultAsync();
+            if (pendingEmailId.HasValue)
+            {
+                await _notificationService.SendNotificationAsync(pendingEmailId.Value, userId);
+            }
         }
 
-        public async Task CollectFinePaymentAsync(int fineId, decimal amount, string? remarks, int userId)
-        {
-            var fine = await _context.Fines.FindAsync(fineId);
-            if (fine == null || fine.IsDeleted)
-            {
-                throw new InvalidOperationException("Fine record not found.");
-            }
+        private IQueryable<IssueRecord> ActiveIssues(int memberId, MemberType memberType) =>
+            _context.IssueRecords.Where(ir =>
+                ir.MemberType == memberType &&
+                ir.ReceiveRecord == null &&
+                (memberType == MemberType.Student ? ir.StudentId : ir.FacultyStaffId) == memberId);
 
-            if (amount > fine.RemainingAmount)
-            {
-                throw new InvalidOperationException($"Cannot collect more than outstanding balance of Rs. {fine.RemainingAmount:N0}.");
-            }
+        private Task RequireAsync(string permission) =>
+            _permissionService?.RequireAnyAsync(permission) ?? Task.CompletedTask;
 
-            fine.PaidAmount += amount;
-            fine.RemainingAmount = Math.Max(0, fine.RemainingAmount - amount);
-            fine.PaymentStatus = fine.RemainingAmount == 0 ? FineStatus.Paid : FineStatus.Partial;
-            fine.PaymentDate = DateTime.UtcNow;
-            fine.CollectedByUserId = userId;
-            fine.Remarks = string.IsNullOrWhiteSpace(remarks) ? fine.Remarks : remarks;
+        private async Task<string?> ReadAsync(string key) =>
+            await _context.SystemSettings.AsNoTracking()
+                .Where(setting => setting.Key == key)
+                .Select(setting => setting.Value)
+                .FirstOrDefaultAsync();
 
-            fine.UpdatedAt = DateTime.UtcNow;
-            await _context.SaveChangesAsync();
+        private async Task<int> ReadIntAsync(string key, int fallback) =>
+            int.TryParse(await ReadAsync(key), out var value) && value > 0 ? value : fallback;
 
-            await _logService.LogActivityAsync("Fine Collected", $"Collected Rs. {amount:N0} for fine record {fine.FineRecordNumber}.", userId);
-        }
-
-        public async Task WaiveFineAsync(int fineId, decimal amount, string reason, int userId)
-        {
-            var fine = await _context.Fines.FindAsync(fineId);
-            if (fine == null || fine.IsDeleted)
-            {
-                throw new InvalidOperationException("Fine record not found.");
-            }
-
-            if (amount > fine.RemainingAmount)
-            {
-                throw new InvalidOperationException($"Cannot waive more than outstanding balance of Rs. {fine.RemainingAmount:N0}.");
-            }
-
-            fine.WaivedAmount += amount;
-            fine.RemainingAmount = Math.Max(0, fine.RemainingAmount - amount);
-            fine.PaymentStatus = fine.RemainingAmount == 0 ? FineStatus.Waived : FineStatus.Partial;
-            fine.WaiverReason = reason;
-            fine.Remarks = $"Waived Rs. {amount:N0}. Reason: {reason}";
-
-            fine.UpdatedAt = DateTime.UtcNow;
-            await _context.SaveChangesAsync();
-
-            await _logService.LogActivityAsync("Fine Waived", $"Waived Rs. {amount:N0} for fine record {fine.FineRecordNumber}. Reason: {reason}", userId);
-        }
+        private async Task<decimal> ReadDecimalAsync(string key, decimal fallback) =>
+            decimal.TryParse(await ReadAsync(key), NumberStyles.Number, CultureInfo.InvariantCulture, out var value) && value >= 0
+                ? value
+                : fallback;
     }
 }

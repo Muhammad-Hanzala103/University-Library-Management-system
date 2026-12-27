@@ -11,6 +11,9 @@ public interface IAuditRecordService
     Task<AuditRecordDetails> GetAuditRecordDetailsAsync(
         int auditRecordId,
         CancellationToken cancellationToken = default);
+    /// <summary>The number the next audit record will receive.</summary>
+    Task<string> GetNextAuditNumberAsync(
+        CancellationToken cancellationToken = default);
     Task<AuditActionResult> CreateAuditRecordAsync(
         AuditRecordDetails request,
         CancellationToken cancellationToken = default);

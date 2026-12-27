@@ -16,7 +16,15 @@ public sealed class ReservationQueueItem
     public string MemberName { get; set; } = string.Empty;
     public DateTime ReservationDate { get; set; }
     public DateTime ExpiryDate { get; set; }
+    public DateTime? AvailableAt { get; set; }
     public ReservationStatus Status { get; set; }
+    public string StatusText => Status switch
+    {
+        ReservationStatus.Pending => "Active",
+        ReservationStatus.Available => "Ready for Pickup",
+        ReservationStatus.Issued => "Completed",
+        _ => Status.ToString()
+    };
     public string? AccessionNumber { get; set; }
     public string? Remarks { get; set; }
 }

@@ -1,0 +1,26 @@
+<UserControl x:Class="KicsitLibrary.Desktop.Views.MyAccountView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:KicsitLibrary.Desktop"
+             xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers">
+    <ScrollViewer helpers:PageLayout.MinContentHeight="660" Style="{StaticResource PageScrollStyle}">
+        <Grid Margin="24,16,24,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,12">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button Content="Search the Catalog" Command="{Binding OpenCatalogCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Find books and see what is available." Margin="0,0,8,8"/>
+                    <Button Content="Account Security" Command="{Binding OpenSecurityCommand}" ToolTip="Change your password or the two factor setting." Margin="0,0,0,8"/>
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="{Binding Greeting}" Style="{StaticResource TitleTextStyle}"/>
+                    <TextBlock Text="Your loans, reservations and fines" Style="{StaticResource SubtitleTextStyle}"/>
+                </StackPanel>
+            </DockPanel>
+            <TextBlock Grid.Row="1" Text="{Binding Message}" Style="{StaticResource EmptyStateTextStyle}" Visibility="{Binding Message, Converter={local:StringVisibilityConverter}}" MaxWidth="560" TextWrapping="Wrap"/>
+            <ContentControl Grid.Row="1" Content="{Binding Profile}" Focusable="False" Visibility="{Binding HasProfile, Converter={local:BooleanToVisibilityConverter}}"/>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

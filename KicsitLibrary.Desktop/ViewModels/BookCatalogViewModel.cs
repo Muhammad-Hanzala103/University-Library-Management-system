@@ -1,241 +1,232 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
+using KicsitLibrary.Core.Enums;
 using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Core.Models;
+using KicsitLibrary.Desktop.Helpers;
+using KicsitLibrary.Desktop.Services;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
-    public partial class BookCatalogViewModel : ObservableObject
+    /// <summary>One catalog row. Availability is counted from the physical copies.</summary>
+    public sealed class CatalogRow(BookMaster book)
     {
+        public int Id { get; } = book.Id;
+        public string Code { get; } = book.UniqueTitleNumber;
+        public string Title { get; } = book.Title;
+        public string Authors { get; } = string.Join(", ", book.BookAuthors.Select(item => item.Author?.Name).Where(name => name != null));
+        public string MaterialType { get; } = book.MaterialType.ToString();
+        public string Category { get; } = book.Category?.Name ?? string.Empty;
+        public string Publisher { get; } = book.Publisher?.Name ?? string.Empty;
+        public string Edition { get; } = book.Edition ?? string.Empty;
+        public string Language { get; } = book.Language ?? string.Empty;
+        public string Year { get; } = book.PublicationYear > 0 ? book.PublicationYear.ToString() : string.Empty;
+        public string Identifier { get; } = book.ISBN ?? book.ISSN ?? string.Empty;
+        public string Description { get; } = book.Notes ?? book.Contents ?? string.Empty;
+        public int TotalCopies { get; } = book.BookCopies.Count;
+        public int AvailableCopies { get; } = book.BookCopies.Count(copy => copy.AvailabilityStatus == BookStatus.Available);
+        public string Availability => TotalCopies == 0 ? "None" : $"{AvailableCopies} of {TotalCopies}";
+        public bool IsAvailable => AvailableCopies > 0;
+        public IReadOnlyList<BookCopy> Copies { get; } = book.BookCopies.OrderBy(copy => copy.CopyNumber).ToList();
+    }
+
+    public partial class BookCatalogViewModel : PageViewModel, INavigationTarget
+    {
+        private const string AllTypes = "All types";
         private readonly ICatalogService _catalogService;
         private readonly IAuthenticationService _authService;
-        private readonly IBookMetadataService _metadataService;
+        private readonly IPermissionService _permissionService;
+        private readonly ICatalogDialogService _dialogService;
+        private readonly IUserPromptService _promptService;
+        private const string SearchFailure = "The catalog could not be searched.";
+        private bool _isReady;
+        private int _page = 1;
+
+        public IReadOnlyList<string> MaterialTypes { get; } = [AllTypes, .. Enum.GetNames<MaterialType>()];
+        public IReadOnlyList<string> SortOptions { get; } = ["Title", "Newest first", "Publication year"];
+
+        [ObservableProperty] private ObservableCollection<CatalogRow> _books = [];
+        [ObservableProperty] private ObservableCollection<Author> _authors = [];
+        [ObservableProperty] private ObservableCollection<Category> _categories = [];
+        [ObservableProperty] private ObservableCollection<Publisher> _publishers = [];
+
+        [ObservableProperty] private string _searchText = string.Empty;
+        [ObservableProperty] private string _selectedMaterialType = AllTypes;
+        [ObservableProperty] private string _selectedSort = "Title";
+        [ObservableProperty] private int? _selectedAuthorId;
+        [ObservableProperty] private int? _selectedCategoryId;
+        [ObservableProperty] private int? _selectedPublisherId;
+        [ObservableProperty] private bool _availableOnly;
 
         [ObservableProperty]
-        private ObservableCollection<BookMaster> _books = new();
+        [NotifyPropertyChangedFor(nameof(HasSelection))]
+        private CatalogRow? _selectedBook;
 
-        // Lists for filter dropdowns
-        [ObservableProperty]
-        private ObservableCollection<Author> _authors = new();
-
-        [ObservableProperty]
-        private ObservableCollection<Category> _categories = new();
+        [ObservableProperty] private string _pageSummary = string.Empty;
+        [ObservableProperty] private bool _isEmpty;
+        [ObservableProperty] private bool _canManage;
 
         [ObservableProperty]
-        private ObservableCollection<DepartmentCategory> _departmentCategories = new();
+        [NotifyCanExecuteChangedFor(nameof(NextPageCommand))]
+        [NotifyCanExecuteChangedFor(nameof(PreviousPageCommand))]
+        private int _pageCount = 1;
 
-        [ObservableProperty]
-        private ObservableCollection<Publisher> _publishers = new();
-
-        // Search Filter properties
-        [ObservableProperty]
-        private string _searchTitle = string.Empty;
-
-        [ObservableProperty]
-        private int? _selectedAuthorId;
-
-        [ObservableProperty]
-        private int? _selectedCategoryId;
-
-        [ObservableProperty]
-        private int? _selectedDepartmentCategoryId;
-
-        [ObservableProperty]
-        private int? _selectedPublisherId;
-
-        [ObservableProperty]
-        private string _searchISBN = string.Empty;
-
-        [ObservableProperty]
-        private string _searchAccessionNumber = string.Empty;
-
-        [ObservableProperty]
-        private string _errorMessage = string.Empty;
-
-        [ObservableProperty]
-        private bool _isBusy;
+        public bool HasSelection => SelectedBook != null;
 
         public BookCatalogViewModel(
-            ICatalogService catalogService, 
-            IAuthenticationService authService, 
-            IBookMetadataService metadataService)
+            ICatalogService catalogService,
+            IAuthenticationService authService,
+            IPermissionService permissionService,
+            ICatalogDialogService dialogService,
+            IUserPromptService promptService)
         {
             _catalogService = catalogService ?? throw new ArgumentNullException(nameof(catalogService));
             _authService = authService ?? throw new ArgumentNullException(nameof(authService));
-            _metadataService = metadataService ?? throw new ArgumentNullException(nameof(metadataService));
-            
-            _ = InitializeFiltersAndSearchAsync();
+            _permissionService = permissionService ?? throw new ArgumentNullException(nameof(permissionService));
+            _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
+            _promptService = promptService ?? throw new ArgumentNullException(nameof(promptService));
         }
 
-        private async Task InitializeFiltersAndSearchAsync()
+        public async Task OnNavigatedToAsync(object? parameter)
         {
-            IsBusy = true;
-            try
-            {
-                // Load filters concurrently
-                var authorsTask = _catalogService.GetAllAuthorsAsync();
-                var categoriesTask = _catalogService.GetAllCategoriesAsync();
-                var deptsTask = _catalogService.GetAllDepartmentCategoriesAsync();
-                var publishersTask = _catalogService.GetAllPublishersAsync();
+            CanManage = await _permissionService.HasAnyAsync(Permissions.ManageBooks);
+            await RefreshAsync();
+            _isReady = true;
+        }
 
-                await Task.WhenAll(authorsTask, categoriesTask, deptsTask, publishersTask);
+        partial void OnSearchTextChanged(string value) => FilterChanged();
+        partial void OnSelectedMaterialTypeChanged(string value) => FilterChanged();
+        partial void OnSelectedSortChanged(string value) => FilterChanged();
+        partial void OnSelectedAuthorIdChanged(int? value) => FilterChanged();
+        partial void OnSelectedCategoryIdChanged(int? value) => FilterChanged();
+        partial void OnSelectedPublisherIdChanged(int? value) => FilterChanged();
+        partial void OnAvailableOnlyChanged(bool value) => FilterChanged();
 
-                Authors = new ObservableCollection<Author>(authorsTask.Result);
-                Categories = new ObservableCollection<Category>(categoriesTask.Result);
-                DepartmentCategories = new ObservableCollection<DepartmentCategory>(deptsTask.Result);
-                Publishers = new ObservableCollection<Publisher>(publishersTask.Result);
+        private void FilterChanged()
+        {
+            if (_isReady)
+            {
+                _ = RunDelayedAsync(() => LoadPageAsync(1), SearchFailure);
+            }
+        }
 
-                // Run initial search
-                await SearchAsync();
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Failed to initialize catalog: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
+        private async Task LoadFiltersAsync()
+        {
+            // One database context runs one query at a time.
+            Authors = new ObservableCollection<Author>(await _catalogService.GetAllAuthorsAsync());
+            Categories = new ObservableCollection<Category>(await _catalogService.GetAllCategoriesAsync());
+            Publishers = new ObservableCollection<Publisher>(await _catalogService.GetAllPublishersAsync());
         }
 
         [RelayCommand]
-        public async Task RefreshDropdownsAsync()
+        public Task RefreshAsync() => RunAsync(async () =>
         {
-            try
-            {
-                var authorsList = await _catalogService.GetAllAuthorsAsync();
-                var categoriesList = await _catalogService.GetAllCategoriesAsync();
-                var deptsList = await _catalogService.GetAllDepartmentCategoriesAsync();
-                var publishersList = await _catalogService.GetAllPublishersAsync();
+            await LoadFiltersAsync();
+            await LoadPageAsync(_page);
+        }, SearchFailure);
 
-                Authors = new ObservableCollection<Author>(authorsList);
-                Categories = new ObservableCollection<Category>(categoriesList);
-                DepartmentCategories = new ObservableCollection<DepartmentCategory>(deptsList);
-                Publishers = new ObservableCollection<Publisher>(publishersList);
-            }
-            catch (Exception ex)
+        private async Task LoadPageAsync(int page)
+        {
+            var selectedId = SelectedBook?.Id;
+            var result = await _catalogService.SearchCatalogAsync(new CatalogSearch
             {
-                ErrorMessage = $"Failed to refresh filters: {ex.Message}";
-            }
+                Text = SearchText,
+                MaterialType = Enum.TryParse<MaterialType>(SelectedMaterialType, out var type) ? type : null,
+                AuthorId = SelectedAuthorId,
+                CategoryId = SelectedCategoryId,
+                PublisherId = SelectedPublisherId,
+                AvailableOnly = AvailableOnly,
+                Sort = (CatalogSort)Math.Max(0, SortOptions.ToList().IndexOf(SelectedSort)),
+                Page = page
+            });
+            _page = result.Page;
+            Books = new ObservableCollection<CatalogRow>(result.Items.Select(book => new CatalogRow(book)));
+            SelectedBook = Books.FirstOrDefault(book => book.Id == selectedId) ?? Books.FirstOrDefault();
+            PageCount = result.PageCount;
+            NextPageCommand.NotifyCanExecuteChanged();
+            PreviousPageCommand.NotifyCanExecuteChanged();
+            PageSummary = $"Page {result.Page} of {result.PageCount}, {result.TotalCount} title(s)";
+            IsEmpty = result.TotalCount == 0;
         }
 
-        [RelayCommand]
-        public async Task SearchAsync()
-        {
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
-            {
-                var results = await _catalogService.SearchBooksAsync(
-                    string.IsNullOrWhiteSpace(SearchTitle) ? null : SearchTitle.Trim(),
-                    SelectedAuthorId,
-                    SelectedCategoryId,
-                    SelectedDepartmentCategoryId,
-                    SelectedPublisherId,
-                    string.IsNullOrWhiteSpace(SearchISBN) ? null : SearchISBN.Trim(),
-                    string.IsNullOrWhiteSpace(SearchAccessionNumber) ? null : SearchAccessionNumber.Trim()
-                );
+        private bool CanGoForward() => _page < PageCount;
+        private bool CanGoBack() => _page > 1;
 
-                Books.Clear();
-                foreach (var book in results)
-                {
-                    Books.Add(book);
-                }
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Failed to search catalog: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
+        [RelayCommand(CanExecute = nameof(CanGoForward))]
+        private Task NextPageAsync() => RunAsync(() => LoadPageAsync(_page + 1), SearchFailure);
+
+        [RelayCommand(CanExecute = nameof(CanGoBack))]
+        private Task PreviousPageAsync() => RunAsync(() => LoadPageAsync(_page - 1), SearchFailure);
 
         [RelayCommand]
         private async Task ClearFiltersAsync()
         {
-            SearchTitle = string.Empty;
-            SelectedAuthorId = null;
-            SelectedCategoryId = null;
-            SelectedDepartmentCategoryId = null;
-            SelectedPublisherId = null;
-            SearchISBN = string.Empty;
-            SearchAccessionNumber = string.Empty;
-
-            await SearchAsync();
+            _isReady = false;
+            SearchText = string.Empty;
+            SelectedMaterialType = AllTypes;
+            SelectedSort = "Title";
+            SelectedAuthorId = SelectedCategoryId = SelectedPublisherId = null;
+            AvailableOnly = false;
+            _isReady = true;
+            await RunAsync(() => LoadPageAsync(1), SearchFailure);
         }
 
         [RelayCommand]
-        private void AddBook()
+        private Task AddBookAsync() => ShowFormAsync(null, "The material was added to the catalog. Add its copies next.");
+
+        [RelayCommand]
+        private Task EditBookAsync(CatalogRow? book) =>
+            book == null ? Task.CompletedTask : ShowFormAsync(book.Id, "The material was updated.");
+
+        private async Task ShowFormAsync(int? bookId, string message)
         {
-            var vm = new BookFormViewModel(_catalogService, _authService, _metadataService, null);
-            var window = new Views.BookFormWindow(vm);
-            
-            if (window.ShowDialog() == true)
+            if (await _dialogService.ShowMaterialFormAsync(bookId))
             {
-                _ = SearchAsync();
+                await RefreshAsync();
+                StatusMessage = message;
             }
         }
 
         [RelayCommand]
-        private void EditBook(BookMaster? book)
+        private async Task ManageCopiesAsync(CatalogRow? book)
         {
-            if (book == null) return;
-
-            var vm = new BookFormViewModel(_catalogService, _authService, _metadataService, book);
-            var window = new Views.BookFormWindow(vm);
-
-            if (window.ShowDialog() == true)
+            if (book != null && await _dialogService.ShowCopiesAsync(book.Id))
             {
-                _ = SearchAsync();
+                await RunAsync(() => LoadPageAsync(_page), SearchFailure);
             }
         }
 
         [RelayCommand]
-        private async Task DeleteBookAsync(BookMaster? book)
+        private async Task DeleteBookAsync(CatalogRow? book)
         {
-            if (book == null) return;
-
-            var confirmResult = MessageBox.Show($"Are you sure you want to delete '{book.Title}'? This will soft-delete all physical copies and hold records.", 
-                "Confirm Delete", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-
-            if (confirmResult == MessageBoxResult.Yes)
+            if (book == null)
             {
-                IsBusy = true;
-                try
-                {
-                    var userId = _authService.CurrentUser?.Id ?? 1;
-                    await _catalogService.DeleteBookAsync(book.Id, "Deleted by user from UI catalog", userId);
-                    await SearchAsync();
-                }
-                catch (Exception ex)
-                {
-                    ErrorMessage = $"Failed to delete book: {ex.Message}";
-                }
-                finally
-                {
-                    IsBusy = false;
-                }
+                return;
             }
-        }
 
-        [RelayCommand]
-        private void ManageCopies(BookMaster? book)
-        {
-            if (book == null) return;
+            var reason = _promptService.AskForText(
+                "Archive material",
+                $"'{book.Title}' and its {book.TotalCopies} copy(ies) will leave the catalog. The history is kept.",
+                "Reason",
+                "Archive",
+                isDangerous: true);
+            if (reason == null)
+            {
+                return;
+            }
 
-            var vm = new CopiesViewModel(_catalogService, _authService, book);
-            var window = new Views.CopiesWindow(vm);
-            window.ShowDialog();
-            
-            // Refresh counts
-            _ = SearchAsync();
+            await RunAsync(async () =>
+            {
+                await _catalogService.DeleteBookAsync(book.Id, reason, _authService.RequireUserId());
+                await LoadPageAsync(_page);
+                StatusMessage = $"'{book.Title}' was archived.";
+            }, "The material was not archived.");
         }
     }
 }

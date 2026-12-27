@@ -1,194 +1,164 @@
 <UserControl x:Class="KicsitLibrary.Desktop.Views.OverdueRemindersView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:local="clr-namespace:KicsitLibrary.Desktop"
-             mc:Ignorable="d"
-             d:DesignHeight="700" d:DesignWidth="1000"
-             Background="Transparent">
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <ProgressBar Grid.Row="0" Height="4" IsIndeterminate="True"
-                     Visibility="{Binding IsBusy, Converter={local:BooleanToVisibilityConverter}}"
-                     Margin="0,0,0,10"/>
-
-        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+             xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers">
+    <ScrollViewer helpers:PageLayout.MinContentHeight="760" Style="{StaticResource PageScrollStyle}">
+        <Grid Margin="24,16,24,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
             <StackPanel>
-                <TextBlock Text="OVERDUE PROCESSING" FontWeight="Bold"
-                           Foreground="{StaticResource PrimaryBrush}" Margin="0,0,0,10"/>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MessagesTemplate}" Focusable="False"/>
+                <Border Style="{StaticResource CardStyle}" Padding="18,14,18,6" Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <UniformGrid Columns="6">
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Overdue scheduler">
+                                <TextBlock Text="{Binding SchedulerState}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Last run">
+                                <TextBlock Text="{Binding LastRun}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Next run">
+                                <TextBlock Text="{Binding NextRun}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Pending emails">
+                                <TextBlock Text="{Binding PendingEmails}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Failed emails">
+                                <TextBlock Text="{Binding FailedEmails}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Overdue fines shown">
+                                <TextBlock Text="{Binding TotalFine}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
+                        </UniformGrid>
+                        <StackPanel Grid.Row="1">
+                            <TextBlock Text="{Binding LastResult, StringFormat='Last result: {0}'}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding EmailState, StringFormat='Email: {0}'}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                        </StackPanel>
+                        <WrapPanel Grid.Row="2">
+                            <Button Content="Run Overdue Scheduler Now" Command="{Binding RunSchedulerNowCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Find overdue loans and create the reminders." Margin="0,0,8,8"/>
+                            <Button Content="Refresh Scheduler Status" Command="{Binding RefreshSchedulerStatusCommand}" ToolTip="Read the latest state." Margin="0,0,8,8"/>
+                            <Button Content="Validate Email Settings" Command="{Binding ValidateEmailSettingsCommand}" ToolTip="Check that the SMTP settings are complete." Margin="0,0,8,8"/>
+                            <Button Content="Open Notification Center" Command="{Binding OpenNotificationCenterCommand}" ToolTip="Show every message and its delivery state." Margin="0,0,8,8"/>
+                        </WrapPanel>
+                    </Grid>
+                </Border>
                 <WrapPanel>
-                    <Button Content="Run Overdue Scheduler Now" Style="{StaticResource PrimaryButton}"
-                            ToolTip="Run the configured overdue scheduler once on demand."
-                            Command="{Binding RunSchedulerNowCommand}" Margin="0,0,8,8"/>
-                    <Button Content="Refresh Scheduler Status" Style="{StaticResource SecondaryButton}"
-                            ToolTip="Reload scheduler configuration and last-run status."
-                            Command="{Binding RefreshSchedulerStatusCommand}" Margin="0,0,8,8"/>
-                    <Button Content="Open Notification Center" Style="{StaticResource SecondaryButton}"
-                            ToolTip="View all notifications including overdue emails."
-                            Command="{Binding OpenNotificationCenterCommand}" Margin="0,0,8,8"/>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Search" Width="260">
+                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Member, title, accession or issue number"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Member category" Width="150">
+                        <ComboBox ItemsSource="{Binding CategoryOptions}" SelectedItem="{Binding SelectedCategory}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Department" Width="170">
+                        <ComboBox ItemsSource="{Binding Departments}" SelectedItem="{Binding SelectedDepartment}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Reminder" Width="110">
+                        <ComboBox ItemsSource="{Binding ReminderOptions}" SelectedItem="{Binding SelectedReminder}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Due from" Width="140">
+                        <DatePicker SelectedDate="{Binding DueFrom}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Due to" Width="140">
+                        <DatePicker SelectedDate="{Binding DueTo}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Minimum days" Width="105">
+                        <TextBox Text="{Binding MinimumDays, UpdateSourceTrigger=PropertyChanged}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Minimum fine" Width="105">
+                        <TextBox Text="{Binding MinimumFine, UpdateSourceTrigger=PropertyChanged}"/>
+                    </HeaderedContentControl>
+                    <CheckBox Margin="0,0,8,20" VerticalAlignment="Bottom" Content="Show returned items" IsChecked="{Binding ShowReturned}"/>
+                    <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Clear Filters" Command="{Binding ClearFiltersCommand}" ToolTip="Show all records again."/>
                 </WrapPanel>
+                <TextBlock Text="{Binding FilterMessage}" Style="{StaticResource ValidationMessageStyle}" Margin="0,0,0,8"/>
             </StackPanel>
-        </Border>
-
-        <Border Grid.Row="2" Style="{StaticResource CardStyle}" Margin="0,0,0,12" Padding="12">
-            <StackPanel>
-                <DockPanel Margin="0,0,0,10">
-                    <TextBlock Text="SCHEDULER STATUS" FontWeight="Bold"
-                               Foreground="{StaticResource PrimaryBrush}"
-                               VerticalAlignment="Center"/>
-                </DockPanel>
-                <WrapPanel>
-                    <StackPanel Width="135" Margin="0,0,10,8">
-                        <TextBlock Text="Enabled" FontSize="11" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding SchedulerEnabled}"/>
-                    </StackPanel>
-                    <StackPanel Width="135" Margin="0,0,10,8">
-                        <TextBlock Text="Run On Startup" FontSize="11" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding SchedulerRunOnStartup}"/>
-                    </StackPanel>
-                    <StackPanel Width="135" Margin="0,0,10,8">
-                        <TextBlock Text="Interval Minutes" FontSize="11" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding SchedulerIntervalMinutes}"/>
-                    </StackPanel>
-                    <StackPanel Width="170" Margin="0,0,10,8">
-                        <TextBlock Text="Automatic Email Sending" FontSize="11" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding SchedulerSendPendingEmails}"/>
-                    </StackPanel>
-                    <StackPanel Width="130" Margin="0,0,10,8">
-                        <TextBlock Text="Currently Running" FontSize="11" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding SchedulerIsRunning}"/>
-                    </StackPanel>
-                    <StackPanel Width="180" Margin="0,0,10,8">
-                        <TextBlock Text="Last Run" FontSize="11" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding SchedulerLastRunAt, StringFormat='{}{0:dd-MMM-yyyy HH:mm:ss}'}"/>
-                    </StackPanel>
-                    <StackPanel Width="180" Margin="0,0,10,8">
-                        <TextBlock Text="Last Success" FontSize="11" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding SchedulerLastSuccessAt, StringFormat='{}{0:dd-MMM-yyyy HH:mm:ss}'}"/>
-                    </StackPanel>
-                    <StackPanel Width="180" Margin="0,0,10,8">
-                        <TextBlock Text="Last Failure" FontSize="11" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding SchedulerLastFailureAt, StringFormat='{}{0:dd-MMM-yyyy HH:mm:ss}'}"/>
-                    </StackPanel>
-                </WrapPanel>
-                <TextBlock Text="{Binding SchedulerLastMessage}" TextWrapping="Wrap"
-                           Foreground="{StaticResource TextMutedBrush}"/>
-            </StackPanel>
-        </Border>
-
-        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Margin="0,0,0,12" Padding="12">
-            <StackPanel>
-                <WrapPanel Margin="0,0,0,12">
-                    <Button Content="Send Selected" Style="{StaticResource PrimaryButton}"
-                            ToolTip="Send reminder for the selected overdue issue."
-                            Command="{Binding SendReminderForSelectedCommand}" Margin="0,0,8,8"/>
-                    <Button Content="Send All Pending" Style="{StaticResource PrimaryButton}"
-                            ToolTip="Create reminders for every eligible overdue issue without duplicates."
-                            Command="{Binding SendRemindersForAllEligibleCommand}" Margin="0,0,8,8"/>
-                    <Button Content="Retry Failed" Style="{StaticResource SecondaryButton}"
-                            Command="{Binding RetryFailedCommand}" Margin="0,0,8,8"/>
-                    <Button Content="Validate Email Settings" Style="{StaticResource SecondaryButton}"
-                            Command="{Binding ValidateEmailSettingsCommand}" Margin="0,0,8,8"/>
-                    <Button Content="Refresh" Style="{StaticResource SecondaryButton}"
-                            Command="{Binding RefreshCommand}" Margin="0,0,8,8"/>
-                    <Button Content="Clear Filters" Style="{StaticResource SecondaryButton}"
-                            Command="{Binding ClearFiltersCommand}" Margin="0,0,8,8"/>
-                </WrapPanel>
-                <WrapPanel>
-                    <StackPanel Width="210" Margin="0,0,10,8">
-                        <TextBlock Text="Search" FontSize="11" FontWeight="SemiBold"/>
-                        <TextBox Style="{StaticResource StyledTextBox}"
-                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
-                </StackPanel>
-                <StackPanel Width="130" Margin="0,0,10,8">
-                    <TextBlock Text="Member Type" FontSize="11" FontWeight="SemiBold"/>
-                    <ComboBox ItemsSource="{Binding MemberTypeOptions}"
-                              SelectedItem="{Binding SelectedMemberType}" Padding="8"/>
-                </StackPanel>
-                <StackPanel Width="130" Margin="0,0,10,8">
-                    <TextBlock Text="Department" FontSize="11" FontWeight="SemiBold"/>
-                    <ComboBox ItemsSource="{Binding Departments}"
-                              SelectedItem="{Binding SelectedDepartment}" Padding="8"/>
-                </StackPanel>
-                <StackPanel Width="110" Margin="0,0,10,8">
-                    <TextBlock Text="Start Date" FontSize="11" FontWeight="SemiBold"/>
-                    <DatePicker SelectedDate="{Binding StartDateFilter}"/>
-                </StackPanel>
-                <StackPanel Width="110" Margin="0,0,10,8">
-                    <TextBlock Text="End Date" FontSize="11" FontWeight="SemiBold"/>
-                    <DatePicker SelectedDate="{Binding EndDateFilter}"/>
-                </StackPanel>
-                <StackPanel Width="80" Margin="0,0,10,8">
-                    <TextBlock Text="Min Days" FontSize="11" FontWeight="SemiBold"/>
-                    <TextBox Style="{StaticResource StyledTextBox}"
-                             Text="{Binding MinimumDaysOverdue, UpdateSourceTrigger=PropertyChanged}"/>
-                </StackPanel>
-                <StackPanel Width="80" Margin="0,0,10,8">
-                    <TextBlock Text="Max Days" FontSize="11" FontWeight="SemiBold"/>
-                    <TextBox Style="{StaticResource StyledTextBox}"
-                             Text="{Binding MaximumDaysOverdue, UpdateSourceTrigger=PropertyChanged}"/>
-                </StackPanel>
-                <StackPanel Width="90" Margin="0,0,10,8">
-                    <TextBlock Text="Min Fine" FontSize="11" FontWeight="SemiBold"/>
-                    <TextBox Style="{StaticResource StyledTextBox}"
-                             Text="{Binding MinimumFine, UpdateSourceTrigger=PropertyChanged}"/>
-                </StackPanel>
-                <StackPanel Width="90" Margin="0,0,10,8">
-                    <TextBlock Text="Max Fine" FontSize="11" FontWeight="SemiBold"/>
-                    <TextBox Style="{StaticResource StyledTextBox}"
-                             Text="{Binding MaximumFine, UpdateSourceTrigger=PropertyChanged}"/>
-                </StackPanel>
-                <StackPanel Width="130" Margin="0,0,10,8">
-                    <TextBlock Text="Notification Status" FontSize="11" FontWeight="SemiBold"/>
-                    <ComboBox ItemsSource="{Binding NotificationStatusOptions}"
-                              SelectedItem="{Binding SelectedNotificationStatus}" Padding="8"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,15,0,0">
-                    <CheckBox Content="Exclude Returned" IsChecked="{Binding ExcludeReturned}" Margin="10,0,15,0" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                    <CheckBox Content="Exclude Resolved" IsChecked="{Binding ExcludeResolved}" Margin="0,0,10,0" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                </StackPanel>
+            <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <DataGrid ItemsSource="{Binding OverdueItems.Items}" SelectedItem="{Binding SelectedItem}" FrozenColumnCount="2">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Issue no." Width="105" MinWidth="105" SortMemberPath="IssueNumber">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding IssueNumber}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Accession" Width="140" MinWidth="140" SortMemberPath="AccessionNumber">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding AccessionNumber}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Binding="{Binding BookTitle, Mode=OneWay}" Header="Material" Width="210" MinWidth="210"/>
+                            <DataGridTextColumn Binding="{Binding MemberName, Mode=OneWay}" Header="Member" Width="140" MinWidth="140"/>
+                            <DataGridTemplateColumn Header="Member no." Width="120" MinWidth="120" SortMemberPath="MemberCode">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding MemberCode}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Binding="{Binding Department, Mode=OneWay}" Header="Department" Width="130" MinWidth="130"/>
+                            <DataGridTextColumn Binding="{Binding MemberEmail, Mode=OneWay}" Header="Email" Width="170" MinWidth="170"/>
+                            <DataGridTemplateColumn Header="Issued" Width="115" MinWidth="115" SortMemberPath="IssueDate">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding IssueDate, Converter={local:LocalTimeConverter}}" Style="{StaticResource BaseTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Due" Width="115" MinWidth="115" SortMemberPath="ExpectedReturnDate">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding ExpectedReturnDate, Converter={local:LocalTimeConverter}}" Style="{StaticResource BaseTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Binding="{Binding DaysOverdue}" Header="Days" Width="60" MinWidth="60"/>
+                            <DataGridTextColumn Binding="{Binding FinePerDay, StringFormat='{}{0:N0}'}" Header="Fine / day" Width="85" MinWidth="85"/>
+                            <DataGridTextColumn Binding="{Binding CurrentFineAmount, StringFormat='{}{0:N0}'}" Header="Fine" Width="75" MinWidth="75"/>
+                            <DataGridTemplateColumn Header="Last reminder" Width="110" MinWidth="110" SortMemberPath="LastNotificationDate">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding LastNotificationDate, Converter={local:LocalTimeConverter}}" Style="{StaticResource BaseTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Reminder" Width="95" MinWidth="95" SortMemberPath="ReminderText">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding ReminderText, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="No overdue material matches these filters." Style="{StaticResource EmptyStateTextStyle}" Visibility="{Binding OverdueItems.IsEmpty, Converter={local:BooleanToVisibilityConverter}}" IsHitTestVisible="False"/>
+                    <ContentControl Grid.Row="1" Content="{Binding OverdueItems}" ContentTemplate="{StaticResource PagerTemplate}" Focusable="False"/>
+                </Grid>
+            </Border>
+            <WrapPanel Grid.Row="2" Margin="0,12,0,0">
+                <Button Content="Send Selected" Command="{Binding SendSelectedCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Send a reminder to the selected member." Margin="0,0,8,8"/>
+                <Button Content="Send All Pending" Command="{Binding SendAllPendingCommand}" ToolTip="Send every waiting email now." Margin="0,0,8,8"/>
+                <Button Content="Retry Failed" Command="{Binding RetryFailedCommand}" ToolTip="Try the failed emails again." Margin="0,0,8,8"/>
+                <Button Content="Refresh" Command="{Binding RefreshCommand}" ToolTip="Load the list again." Margin="0,0,8,8"/>
+                <Button Content="Member Profile" Command="{Binding OpenProfileCommand}" ToolTip="Show loans, fines and reservations." Margin="0,0,8,8"/>
+                <Button Content="Material Copies" Command="{Binding OpenMaterialCommand}" ToolTip="Show the copies of this title." Margin="0,0,8,8"/>
             </WrapPanel>
-            </StackPanel>
-        </Border>
-
-        <Border Grid.Row="4" Style="{StaticResource CardStyle}" Padding="0">
-            <DataGrid ItemsSource="{Binding OverdueItems}"
-                      SelectedItem="{Binding SelectedItem}"
-                      IsReadOnly="True"
-                      AutoGenerateColumns="False"
-                      HorizontalScrollBarVisibility="Auto">
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="Student Name" Binding="{Binding MemberName}" Width="140"/>
-                    <DataGridTextColumn Header="Registration Number" Binding="{Binding MemberCode}" Width="130"/>
-                    <DataGridTextColumn Header="Department" Binding="{Binding Department}" Width="100"/>
-                    <DataGridTextColumn Header="Book Title" Binding="{Binding BookTitle}" Width="190"/>
-                    <DataGridTextColumn Header="Accession Number" Binding="{Binding AccessionNumber}" Width="120"/>
-                    <DataGridTextColumn Header="Issue Date" Binding="{Binding IssueDate, StringFormat='dd-MMM-yyyy'}" Width="105"/>
-                    <DataGridTextColumn Header="Due Date" Binding="{Binding ExpectedReturnDate, StringFormat='dd-MMM-yyyy'}" Width="110"/>
-                    <DataGridTextColumn Header="Overdue Days" Binding="{Binding DaysOverdue}" Width="95"/>
-                    <DataGridTextColumn Header="Fine Amount" Binding="{Binding CurrentFineAmount, StringFormat='{}{0:N0}'}" Width="100"/>
-                    <DataGridTextColumn Header="Resolved Status" Binding="{Binding ResolvedStatus}" Width="110"/>
-                    <DataGridTextColumn Header="Notification Status" Binding="{Binding NotificationStatus}" Width="125"/>
-                    <DataGridCheckBoxColumn Header="Can Send" Binding="{Binding CanSendReminder}" Width="85"/>
-                </DataGrid.Columns>
-            </DataGrid>
-        </Border>
-
-        <StackPanel Grid.Row="5" Margin="0,10,0,0">
-            <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource SuccessBrush}"
-                       FontWeight="SemiBold" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource DangerBrush}"
-                       FontWeight="SemiBold" TextWrapping="Wrap"
-                       Visibility="{Binding ErrorMessage, Converter={local:StringVisibilityConverter}}"/>
-        </StackPanel>
-    </Grid>
+        </Grid>
+    </ScrollViewer>
 </UserControl>

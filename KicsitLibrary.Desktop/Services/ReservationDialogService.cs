@@ -1,39 +1,34 @@
-using System.Windows;
+using System.Threading.Tasks;
+using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Desktop.ViewModels;
 using KicsitLibrary.Desktop.Views;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace KicsitLibrary.Desktop.Services;
-
-public interface IReservationDialogService
+namespace KicsitLibrary.Desktop.Services
 {
-    Task<bool> ShowCreateAsync();
-    Task ShowQueueAsync(int bookMasterId);
-}
-
-public sealed class ReservationDialogService(IServiceScopeFactory scopeFactory)
-    : IReservationDialogService
-{
-    public async Task<bool> ShowCreateAsync()
+    public interface IReservationDialogService
     {
-        using var scope = scopeFactory.CreateScope();
-        var viewModel = scope.ServiceProvider.GetRequiredService<ReservationFormViewModel>();
-        await viewModel.LoadAsync();
-        var window = scope.ServiceProvider.GetRequiredService<ReservationFormWindow>();
-        window.DataContext = viewModel;
-        window.Owner = Application.Current.MainWindow;
-        viewModel.CloseRequested += result => window.DialogResult = result;
-        return window.ShowDialog() == true;
+        /// <summary>Returns a confirmation text, or null when nothing was created.</summary>
+        Task<string?> ShowCreateAsync(ReservationRequest? request = null);
+
+        Task ShowQueueAsync(int bookMasterId, string bookTitle);
     }
 
-    public async Task ShowQueueAsync(int bookMasterId)
+    public sealed class ReservationDialogService(IServiceScopeFactory scopeFactory) : IReservationDialogService
     {
-        using var scope = scopeFactory.CreateScope();
-        var viewModel = scope.ServiceProvider.GetRequiredService<ReservationQueueViewModel>();
-        await viewModel.LoadAsync(bookMasterId);
-        var window = scope.ServiceProvider.GetRequiredService<ReservationQueueWindow>();
-        window.DataContext = viewModel;
-        window.Owner = Application.Current.MainWindow;
-        window.ShowDialog();
+        public async Task<string?> ShowCreateAsync(ReservationRequest? request = null)
+        {
+            using var scope = scopeFactory.CreateScope();
+            var viewModel = scope.ServiceProvider.GetRequiredService<ReservationFormViewModel>();
+            await viewModel.LoadAsync(request);
+            return DialogHost.ShowDialog(new ReservationFormWindow { DataContext = viewModel }) ? viewModel.CreatedMessage : null;
+        }
+
+        public async Task ShowQueueAsync(int bookMasterId, string bookTitle)
+        {
+            using var scope = scopeFactory.CreateScope();
+            var queue = await scope.ServiceProvider.GetRequiredService<IReservationService>().GetReservationQueueAsync(bookMasterId);
+            DialogHost.ShowDialog(new ReservationQueueWindow { DataContext = new ReservationQueueViewModel(bookTitle, queue) });
+        }
     }
 }

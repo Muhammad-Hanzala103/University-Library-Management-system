@@ -1,65 +1,110 @@
 <Window x:Class="KicsitLibrary.Desktop.Views.AuditRecordFormWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:KicsitLibrary.Desktop"
         xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers"
-        Title="{Binding WindowTitle}" Height="760" Width="820"
-        WindowStartupLocation="CenterOwner" Background="{StaticResource BgBrush}">
-    <Grid Margin="16">
+        Title="{Binding WindowTitle}" Width="860" Height="720" MinWidth="700" MinHeight="480"
+        ResizeMode="CanResize" Style="{StaticResource AppWindowStyle}"
+        helpers:DialogBehavior.CloseWithViewModel="True">
+    <Grid Margin="24">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <Border Style="{StaticResource CardStyle}">
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="{Binding WindowTitle}" Style="{StaticResource TitleTextStyle}"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="14"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0">
-                        <TextBlock Text="Audit Number *" FontWeight="Bold"/>
-                        <TextBox Text="{Binding Record.AuditNumber}" IsReadOnly="True" helpers:ClipboardHelper.ClickToCopy="True" Margin="0,4,0,10"/>
-                        <TextBlock Text="Audit Date *" FontWeight="Bold"/>
-                        <DatePicker SelectedDate="{Binding Record.AuditDate}" Margin="0,4,0,10"/>
-                        <TextBlock Text="Audit Type *" FontWeight="Bold"/>
-                        <ComboBox ItemsSource="{Binding AuditTypes}" SelectedItem="{Binding Record.AuditType}" Margin="0,4,0,10"/>
-                        <TextBlock Text="Financial Year" FontWeight="Bold"/>
-                        <TextBox Text="{Binding Record.FinancialYear}" Margin="0,4,0,10"/>
-                        <TextBlock Text="Status *" FontWeight="Bold"/>
-                        <ComboBox ItemsSource="{Binding StatusValues}" SelectedItem="{Binding Record.Status}" Margin="0,4,0,10"/>
-                        <TextBlock Text="Responsible Person" FontWeight="Bold"/>
-                        <TextBox Text="{Binding Record.ResponsiblePerson}" Margin="0,4,0,10"/>
-                        <TextBlock Text="Inspection Detail" FontWeight="Bold"/>
-                        <TextBox Text="{Binding Record.InspectionDetail}" AcceptsReturn="True" Height="80" TextWrapping="Wrap" Margin="0,4,0,10"/>
-                        <TextBlock Text="Financial Detail" FontWeight="Bold"/>
-                        <TextBox Text="{Binding Record.FinancialDetail}" AcceptsReturn="True" Height="80" TextWrapping="Wrap" Margin="0,4,0,10"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="Observations" FontWeight="Bold"/>
-                        <TextBox Text="{Binding Record.Observations}" AcceptsReturn="True" Height="80" TextWrapping="Wrap" Margin="0,4,0,10"/>
-                        <TextBlock Text="Findings" FontWeight="Bold"/>
-                        <TextBox Text="{Binding Record.Findings}" AcceptsReturn="True" Height="80" TextWrapping="Wrap" Margin="0,4,0,10"/>
-                        <TextBlock Text="Suggestions" FontWeight="Bold"/>
-                        <TextBox Text="{Binding Record.Suggestions}" AcceptsReturn="True" Height="80" TextWrapping="Wrap" Margin="0,4,0,10"/>
-                        <TextBlock Text="Action Required" FontWeight="Bold"/>
-                        <TextBox Text="{Binding Record.ActionRequired}" AcceptsReturn="True" Height="70" TextWrapping="Wrap" Margin="0,4,0,10"/>
-                        <TextBlock Text="Action Taken" FontWeight="Bold"/>
-                        <TextBox Text="{Binding Record.ActionTaken}" AcceptsReturn="True" Height="70" TextWrapping="Wrap" Margin="0,4,0,10"/>
-                        <TextBlock Text="Remarks" FontWeight="Bold"/>
-                        <TextBox Text="{Binding Record.Remarks}" AcceptsReturn="True" Height="70" TextWrapping="Wrap" Margin="0,4,0,10"/>
-                    </StackPanel>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Audit number">
+                        <TextBox Text="{Binding Record.AuditNumber, Mode=OneWay}" IsReadOnly="True"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Type">
+                        <ComboBox ItemsSource="{Binding AuditTypes}" SelectedItem="{Binding Record.AuditType}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="2" Style="{StaticResource RequiredFieldStyle}" Header="Date">
+                        <DatePicker SelectedDate="{Binding Record.AuditDate}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="3" Style="{StaticResource FieldStyle}" Header="Financial year">
+                        <ComboBox ItemsSource="{Binding FinancialYears}" SelectedItem="{Binding Record.FinancialYear}"/>
+                    </HeaderedContentControl>
                 </Grid>
-            </Border>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Responsible person">
+                        <TextBox Text="{Binding Record.ResponsiblePerson, UpdateSourceTrigger=PropertyChanged}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Status">
+                        <ComboBox ItemsSource="{Binding StatusValues}" SelectedItem="{Binding Record.Status}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Converter={local:WordsConverter}}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </HeaderedContentControl>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Inspection detail">
+                        <TextBox Text="{Binding Record.InspectionDetail, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="70"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Financial detail">
+                        <TextBox Text="{Binding Record.FinancialDetail, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="70"/>
+                    </HeaderedContentControl>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Observations">
+                        <TextBox Text="{Binding Record.Observations, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="70"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Findings">
+                        <TextBox Text="{Binding Record.Findings, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="70"/>
+                    </HeaderedContentControl>
+                </Grid>
+                <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Suggestions">
+                    <TextBox Text="{Binding Record.Suggestions, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="56"/>
+                </HeaderedContentControl>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Action required">
+                        <TextBox Text="{Binding Record.ActionRequired, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="56"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Action taken">
+                        <TextBox Text="{Binding Record.ActionTaken, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="56"/>
+                    </HeaderedContentControl>
+                </Grid>
+                <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Remarks">
+                    <TextBox Text="{Binding Record.Remarks, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="56"/>
+                </HeaderedContentControl>
+            </StackPanel>
         </ScrollViewer>
-        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Margin="0,12,0,0">
-            <DockPanel>
-                <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                    <Button Content="Save" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryButton}" Margin="8,0"/>
-                    <Button Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}"/>
-                </StackPanel>
-            </DockPanel>
-        </Border>
+        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+            <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ValidationMessageStyle}" Margin="0,0,0,8"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Save" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" IsDefault="True"/>
+                <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0" IsCancel="True"/>
+            </StackPanel>
+        </StackPanel>
     </Grid>
 </Window>

@@ -1,36 +1,12 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Markup;
 
 namespace KicsitLibrary.Desktop
 {
-    public class MenuSelectionConverter : MarkupExtension, IValueConverter
-    {
-        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        {
-            if (value != null && parameter != null)
-            {
-                if (value.ToString() == parameter.ToString())
-                {
-                    return "Selected";
-                }
-            }
-            return string.Empty;
-        }
-
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            throw new NotImplementedException();
-        }
-
-        public override object ProvideValue(IServiceProvider serviceProvider)
-        {
-            return this;
-        }
-    }
-
     public class NullToVisibilityConverter : MarkupExtension, IValueConverter
     {
         public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -97,63 +73,6 @@ namespace KicsitLibrary.Desktop
         }
     }
 
-    public class AuthorsDisplayConverter : MarkupExtension, IValueConverter
-    {
-        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        {
-            if (value is System.Collections.Generic.IEnumerable<KicsitLibrary.Core.Entities.BookAuthor> bookAuthors)
-            {
-                return string.Join(", ", bookAuthors.Select(ba => ba.Author?.Name).Where(n => !string.IsNullOrEmpty(n)));
-            }
-            return string.Empty;
-        }
-
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            throw new NotImplementedException();
-        }
-
-        public override object ProvideValue(IServiceProvider serviceProvider)
-        {
-            return this;
-        }
-    }
-
-    public class BooleanToColorConverter : MarkupExtension, IValueConverter
-    {
-        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        {
-            if (value is bool flag && parameter is string paramStr)
-            {
-                var parts = paramStr.Split('|');
-                if (parts.Length == 2)
-                {
-                    string colorHex = flag ? parts[0] : parts[1];
-                    try
-                    {
-                        var converter = new System.Windows.Media.BrushConverter();
-                        return converter.ConvertFromString(colorHex) ?? System.Windows.Media.Brushes.Transparent;
-                    }
-                    catch
-                    {
-                        return System.Windows.Media.Brushes.Transparent;
-                    }
-                }
-            }
-            return System.Windows.Media.Brushes.Transparent;
-        }
-
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            throw new NotImplementedException();
-        }
-
-        public override object ProvideValue(IServiceProvider serviceProvider)
-        {
-            return this;
-        }
-    }
-
     public class InvertedBooleanConverter : MarkupExtension, IValueConverter
     {
         public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -172,96 +91,6 @@ namespace KicsitLibrary.Desktop
                 return !flag;
             }
             return false;
-        }
-
-        public override object ProvideValue(IServiceProvider serviceProvider)
-        {
-            return this;
-        }
-    }
-
-    public class ObjectEqualityConverter : MarkupExtension, IMultiValueConverter
-    {
-        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-        {
-            if (values == null || values.Length < 2) return false;
-            if (values[0] == null || values[1] == null) return false;
-            return values[0].Equals(values[1]);
-        }
-
-        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
-        {
-            throw new NotImplementedException();
-        }
-
-        public override object ProvideValue(IServiceProvider serviceProvider)
-        {
-            return this;
-        }
-    }
-
-    public class SummaryValueConverter : MarkupExtension, IValueConverter
-    {
-        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        {
-            if (value == null) return 0.0;
-
-            if (value is double dVal)
-            {
-                if (double.IsNaN(dVal) || double.IsInfinity(dVal) || dVal < 0) return 0.0;
-                return Math.Min(dVal, 100.0);
-            }
-            if (value is float fVal)
-            {
-                if (float.IsNaN(fVal) || float.IsInfinity(fVal) || fVal < 0) return 0.0;
-                return Math.Min(fVal, 100.0);
-            }
-            if (value is decimal mVal)
-            {
-                if (mVal < 0) return 0.0;
-                return Math.Min((double)mVal, 100.0);
-            }
-            if (value is int iVal)
-            {
-                if (iVal < 0) return 0.0;
-                if (iVal <= 10) return iVal * 10.0;
-                if (iVal <= 100) return iVal;
-                if (iVal <= 1000) return iVal / 10.0;
-                return Math.Min(iVal / 100.0, 100.0);
-            }
-
-            string strValue = value.ToString() ?? "";
-            
-            string clean = "";
-            bool hasPercentage = strValue.Contains("%");
-            foreach (char c in strValue)
-            {
-                if (char.IsDigit(c) || c == '.' || (c == '-' && clean.Length == 0))
-                {
-                    clean += c;
-                }
-            }
-
-            if (double.TryParse(clean, NumberStyles.Any, CultureInfo.InvariantCulture, out double result))
-            {
-                if (double.IsNaN(result) || double.IsInfinity(result) || result < 0) return 0.0;
-
-                if (hasPercentage)
-                {
-                    return Math.Min(result, 100.0);
-                }
-                
-                if (result <= 10.0) return result * 10.0;
-                if (result <= 100.0) return result;
-                if (result <= 1000.0) return result / 10.0;
-                return Math.Min(result / 100.0, 100.0);
-            }
-            return 0.0;
-        }
-
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            throw new NotImplementedException();
         }
 
         public override object ProvideValue(IServiceProvider serviceProvider)
@@ -325,5 +154,101 @@ namespace KicsitLibrary.Desktop
         {
             return this;
         }
+    }
+
+    /// <summary>Shows a stored UTC time in the time zone of this computer. The parameter is the format.</summary>
+    public class LocalTimeConverter : MarkupExtension, IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+            value is DateTime time
+                ? time.ToLocalTime().ToString(parameter as string ?? "dd-MMM-yyyy", CultureInfo.InvariantCulture)
+                : string.Empty;
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+            Binding.DoNothing;
+
+        public override object ProvideValue(IServiceProvider serviceProvider) => this;
+    }
+
+    /// <summary>Splits stored names such as UnderReview into words.</summary>
+    public class WordsConverter : MarkupExtension, IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+            Helpers.Labels.Split(value?.ToString() ?? string.Empty);
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+            Binding.DoNothing;
+
+        public override object ProvideValue(IServiceProvider serviceProvider) => this;
+    }
+
+    /// <summary>
+    /// Finds the colour of a state. The text always says the state as well, so colour is never the only signal.
+    /// Use the parameter "Soft" for the background.
+    /// </summary>
+    public class ToneConverter : MarkupExtension, IValueConverter
+    {
+        private static readonly string[] Danger =
+            ["overdue", "late", "unpaid", "failed", "lost", "missing", "rejected", "deactivated", "criticalfailure", "danger", "mismatch"];
+
+        private static readonly string[] Success =
+            ["available", "paid", "sent", "completed", "cleared", "approved", "active", "closed", "passed", "returned", "readyforpickup", "success"];
+
+        private static readonly string[] Warning =
+            ["pending", "partial", "queued", "damaged", "reserved", "expired", "retrypending", "smtpnotconfigured", "underreview",
+             "underrepair", "waived", "new", "inprogress", "pendingapproval", "pendingrestart", "notcleared", "rolledback",
+             "completedwithwarnings", "warning", "notsent"];
+
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        {
+            var text = (value?.ToString() ?? string.Empty).Replace(" ", string.Empty).ToLowerInvariant();
+            var tone = text.Contains("overdue") || text.Contains("late") || Danger.Contains(text)
+                ? "Danger"
+                : Success.Contains(text)
+                    ? "Success"
+                    : Warning.Contains(text) ? "Warning" : null;
+            var key = parameter as string == "Soft"
+                ? tone == null ? "SubtleBgBrush" : $"{tone}SoftBrush"
+                : tone == null ? "TextDarkBrush" : $"{tone}Brush";
+            return Application.Current.FindResource(key);
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+            Binding.DoNothing;
+
+        public override object ProvideValue(IServiceProvider serviceProvider) => this;
+    }
+
+    /// <summary>Loads a picture without locking the file. A missing or damaged picture shows nothing.</summary>
+    public class ImagePathConverter : MarkupExtension, IValueConverter
+    {
+        public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        {
+            if (value is not string path || string.IsNullOrWhiteSpace(path) || !System.IO.File.Exists(path))
+            {
+                return null;
+            }
+
+            try
+            {
+                var image = new System.Windows.Media.Imaging.BitmapImage();
+                image.BeginInit();
+                image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                image.DecodePixelWidth = 264;
+                image.UriSource = new Uri(System.IO.Path.GetFullPath(path));
+                image.EndInit();
+                image.Freeze();
+                return image;
+            }
+            catch (Exception ex) when (ex is NotSupportedException or System.IO.IOException or UriFormatException or ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+            Binding.DoNothing;
+
+        public override object ProvideValue(IServiceProvider serviceProvider) => this;
     }
 }

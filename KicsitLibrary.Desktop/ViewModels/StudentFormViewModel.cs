@@ -1,8 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading.Tasks;
-using System.Windows;
 using Microsoft.Win32;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,10 +12,11 @@ using KicsitLibrary.Core.Interfaces;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
-    public partial class StudentFormViewModel : ObservableObject
+    public partial class StudentFormViewModel : ObservableObject, IDialogViewModel
     {
+        public event Action<bool>? CloseRequested;
+
         private readonly IConsumerService _consumerService;
-        private readonly ICatalogService _catalogService;
         private readonly Student? _editingStudent;
 
         [ObservableProperty]
@@ -24,7 +25,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         // Lists for combo boxes
         public ObservableCollection<string> Programs { get; } = new(KicsitLibrary.Core.Helpers.LibraryValidator.Programs);
         public ObservableCollection<string> Departments { get; } = new();
-        public ObservableCollection<string> Batches { get; } = new() { "2022", "2023", "2024", "2025", "2026" };
+        public ObservableCollection<string> Batches { get; } = new(MemberOptions.Batches);
 
         // Form Fields
         [ObservableProperty]
@@ -49,10 +50,13 @@ namespace KicsitLibrary.Desktop.ViewModels
         private string _selectedDepartment = "Computer Science";
 
         [ObservableProperty]
-        private string _selectedBatch = "2024";
+        private string _selectedBatch = DateTime.Today.Year.ToString();
 
         [ObservableProperty]
         private string _semester = "1st";
+
+        public IReadOnlyList<string> Semesters => MemberOptions.Semesters;
+        public IReadOnlyList<string> Sessions => MemberOptions.Sessions;
 
         [ObservableProperty]
         private string _session = "Morning";
@@ -92,6 +96,15 @@ namespace KicsitLibrary.Desktop.ViewModels
 
         private bool _isFormattingCnic;
 
+        partial void OnRegistrationNumberChanged(string value)
+        {
+            var digits = KicsitLibrary.Core.Helpers.LibraryValidator.DigitsOnly(value);
+            if (digits != value)
+            {
+                RegistrationNumber = digits;
+            }
+        }
+
         partial void OnCnicChanged(string value)
         {
             if (_isFormattingCnic) return;
@@ -110,10 +123,9 @@ namespace KicsitLibrary.Desktop.ViewModels
             }
         }
 
-        public StudentFormViewModel(IConsumerService consumerService, ICatalogService catalogService, Student? editingStudent)
+        public StudentFormViewModel(IConsumerService consumerService, Student? editingStudent)
         {
             _consumerService = consumerService ?? throw new ArgumentNullException(nameof(consumerService));
-            _catalogService = catalogService ?? throw new ArgumentNullException(nameof(catalogService));
             _editingStudent = editingStudent;
 
             LoadDepartments();
@@ -196,7 +208,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         }
 
         [RelayCommand]
-        private async Task SaveAsync(Window? window)
+        private async Task SaveAsync()
         {
             if (string.IsNullOrWhiteSpace(RegistrationNumber))
             {
@@ -247,10 +259,9 @@ namespace KicsitLibrary.Desktop.ViewModels
                 // Validate duplicate CNIC if filled
                 if (!string.IsNullOrWhiteSpace(Cnic))
                 {
-                    var cnicRegex = new System.Text.RegularExpressions.Regex(@"^\d{5}-\d{7}-\d{1}$");
-                    if (!cnicRegex.IsMatch(Cnic.Trim()))
+                    if (!KicsitLibrary.Core.Helpers.LibraryValidator.IsCnicValid(Cnic))
                     {
-                        ErrorMessage = "CNIC format must be #####-#######-#.";
+                        ErrorMessage = "CNIC must look like 12345-1234567-1.";
                         IsBusy = false;
                         return;
                     }
@@ -268,10 +279,9 @@ namespace KicsitLibrary.Desktop.ViewModels
                 // Validate email format and duplicates if filled
                 if (!string.IsNullOrWhiteSpace(Email))
                 {
-                    var emailRegex = new System.Text.RegularExpressions.Regex(@"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$");
-                    if (!emailRegex.IsMatch(Email.Trim()))
+                    if (!KicsitLibrary.Core.Helpers.LibraryValidator.IsEmailValid(Email))
                     {
-                        ErrorMessage = "Email format is invalid.";
+                        ErrorMessage = "Enter a valid email address, for example name@example.com.";
                         IsBusy = false;
                         return;
                     }
@@ -289,10 +299,9 @@ namespace KicsitLibrary.Desktop.ViewModels
                 // Validate phone format if filled
                 if (!string.IsNullOrWhiteSpace(Phone))
                 {
-                    var phoneRegex = new System.Text.RegularExpressions.Regex(@"^\+?[0-9\s\-]{7,15}$");
-                    if (!phoneRegex.IsMatch(Phone.Trim()))
+                    if (!KicsitLibrary.Core.Helpers.LibraryValidator.IsPhoneValid(Phone))
                     {
-                        ErrorMessage = "Phone number is invalid. Must be 7-15 digits.";
+                        ErrorMessage = "Enter a valid phone number.";
                         IsBusy = false;
                         return;
                     }
@@ -328,15 +337,11 @@ namespace KicsitLibrary.Desktop.ViewModels
                     await _consumerService.UpdateStudentAsync(student);
                 }
 
-                if (window != null)
-                {
-                    window.DialogResult = true;
-                    window.Close();
-                }
+                CloseRequested?.Invoke(true);
             }
             catch (Exception ex)
             {
-                ErrorMessage = $"Failed to save student: {ex.Message}";
+                ErrorMessage = $"The student was not saved. {ex.Message}";
             }
             finally
             {
@@ -345,13 +350,6 @@ namespace KicsitLibrary.Desktop.ViewModels
         }
 
         [RelayCommand]
-        private void Cancel(Window? window)
-        {
-            if (window != null)
-            {
-                window.DialogResult = false;
-                window.Close();
-            }
-        }
+        private void Cancel() => CloseRequested?.Invoke(false);
     }
 }

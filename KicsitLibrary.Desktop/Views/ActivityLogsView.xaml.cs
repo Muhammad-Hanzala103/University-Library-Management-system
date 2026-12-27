@@ -1,11 +1,12 @@
 using System.Windows.Controls;
 
-namespace KicsitLibrary.Desktop.Views;
-
-public partial class ActivityLogsView : UserControl
+namespace KicsitLibrary.Desktop.Views
 {
-    public ActivityLogsView()
+    public partial class ActivityLogsView : UserControl
     {
-        InitializeComponent();
+        public ActivityLogsView()
+        {
+            InitializeComponent();
+        }
     }
 }

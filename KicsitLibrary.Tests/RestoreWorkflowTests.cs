@@ -232,6 +232,58 @@ public class RestoreWorkflowTests
     }
 
     [Fact]
+    public async Task StartupProcessor_WorksWhileAnIdleConnectionStillHoldsTheDatabase()
+    {
+        await using var environment = await RestoreTestEnvironment.CreateAsync();
+        var backup = await environment.CreateBackupAsync();
+        await environment.RestoreService.RestoreFromBackupAsync(environment.Request(backup.BackupFilePath));
+        var targetPath = environment.Database.DatabasePath;
+        await environment.Database.Context.DisposeAsync();
+        var connectionString = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = targetPath, Pooling = true }.ToString();
+
+        // The startup code writes to the activity log before this step, which leaves a pooled connection behind.
+        await using (var connection = new Microsoft.Data.Sqlite.SqliteConnection(connectionString))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TABLE AddedAfterTheBackup (Id INTEGER)";
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var result = await PendingRestoreProcessor.ApplyPendingRestoreAsync(targetPath);
+
+        Assert.True(result!.Succeeded, result.ErrorMessage);
+        await using var restored = new Microsoft.Data.Sqlite.SqliteConnection($"{connectionString};Pooling=False");
+        await restored.OpenAsync();
+        await using var check = restored.CreateCommand();
+        check.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'AddedAfterTheBackup'";
+        Assert.Equal(0L, await check.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task FailedRestore_UpdatesTheWaitingRecord()
+    {
+        await using var environment = await RestoreTestEnvironment.CreateAsync();
+        var backup = await environment.CreateBackupAsync();
+        await environment.RestoreService.RestoreFromBackupAsync(environment.Request(backup.BackupFilePath));
+        var targetPath = environment.Database.DatabasePath;
+        foreach (var staged in Directory.GetFiles(
+            Path.GetDirectoryName(PendingRestoreProcessor.GetPendingRequestPath(targetPath))!, "staged-restore-*.db"))
+        {
+            await File.WriteAllTextAsync(staged, "damaged");
+        }
+
+        var result = await PendingRestoreProcessor.ApplyPendingRestoreAsync(targetPath);
+        environment.Database.Context.ChangeTracker.Clear();
+        await PendingRestoreProcessor.ImportResultAsync(environment.Database.Context, targetPath);
+
+        Assert.Equal("Failed", result!.Status);
+        var history = Assert.Single(environment.Database.Context.RestoreHistories.ToList());
+        Assert.Equal("Failed", history.Status);
+        Assert.False(string.IsNullOrWhiteSpace(history.ErrorMessage));
+    }
+
+    [Fact]
     public async Task StartupProcessor_RollsBackWhenFailureOccursAfterReplacement()
     {
         await using var environment = await RestoreTestEnvironment.CreateAsync();

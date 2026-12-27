@@ -1,11 +1,12 @@
 using System.Windows.Controls;
 
-namespace KicsitLibrary.Desktop.Views;
-
-public partial class ReservationManagementView : UserControl
+namespace KicsitLibrary.Desktop.Views
 {
-    public ReservationManagementView()
+    public partial class ReservationManagementView : UserControl
     {
-        InitializeComponent();
+        public ReservationManagementView()
+        {
+            InitializeComponent();
+        }
     }
 }

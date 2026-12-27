@@ -1,171 +1,158 @@
 using System;
-using System.Collections.ObjectModel;
-using System.Linq;
+using System.Collections.Generic;
 using System.Threading.Tasks;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Desktop.Helpers;
+using KicsitLibrary.Desktop.Services;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
-    public partial class StudentsManagementViewModel : ObservableObject
+    public partial class StudentsManagementViewModel : PageViewModel, INavigationTarget
     {
         private readonly IConsumerService _consumerService;
         private readonly IAuthenticationService _authService;
+        private readonly IPermissionService _permissionService;
+        private readonly IRecordDetailsService _recordService;
+        private readonly IUserPromptService _promptService;
+        private const string LoadFailure = "Students could not be loaded.";
+        private bool _isReady;
 
-        [ObservableProperty]
-        private ObservableCollection<Student> _students = new();
+        public PagedList<Student> Students { get; } = new();
+        public IReadOnlyList<string> Programs { get; } = [MemberOptions.Any, .. LibraryValidator.Programs];
+        public IReadOnlyList<string> Departments { get; } = [MemberOptions.Any, .. LibraryValidator.Departments];
+        public IReadOnlyList<string> Batches { get; } = [MemberOptions.Any, .. MemberOptions.Batches];
+        public IReadOnlyList<string> ClearanceStates { get; } = [MemberOptions.Any, "Not cleared", "Cleared"];
+        public IReadOnlyList<string> AccountStates => MemberOptions.AccountStates;
 
-        // Filters lists
-        public ObservableCollection<string> Programs { get; } = new(KicsitLibrary.Core.Helpers.LibraryValidator.Programs);
-        public ObservableCollection<string> Departments { get; } = new(KicsitLibrary.Core.Helpers.LibraryValidator.Departments);
-        public ObservableCollection<string> Batches { get; } = new() { "2022", "2023", "2024", "2025", "2026" };
-        public ObservableCollection<ClearanceStatus> ClearanceStatuses { get; } = new() { ClearanceStatus.NotCleared, ClearanceStatus.Cleared };
+        [ObservableProperty] private string _searchQuery = string.Empty;
+        [ObservableProperty] private string _selectedProgram = MemberOptions.Any;
+        [ObservableProperty] private string _selectedDepartment = MemberOptions.Any;
+        [ObservableProperty] private string _selectedBatch = MemberOptions.Any;
+        [ObservableProperty] private string _selectedClearance = MemberOptions.Any;
+        [ObservableProperty] private string _selectedAccountState = MemberOptions.Any;
+        [ObservableProperty] private bool _canManage;
 
-        // Search Filter Properties
-        [ObservableProperty]
-        private string _searchQuery = string.Empty;
-
-        [ObservableProperty]
-        private string? _selectedProgram;
-
-        [ObservableProperty]
-        private string? _selectedDepartment;
-
-        [ObservableProperty]
-        private string? _selectedBatch;
-
-        [ObservableProperty]
-        private ClearanceStatus? _selectedClearanceStatus;
-
-        [ObservableProperty]
-        private bool? _selectedActiveStatus;
-
-        [ObservableProperty]
-        private string _errorMessage = string.Empty;
-
-        [ObservableProperty]
-        private bool _isBusy;
-
-        private readonly ICatalogService _catalogService;
-
-        public StudentsManagementViewModel(IConsumerService consumerService, ICatalogService catalogService, IAuthenticationService authService)
+        public StudentsManagementViewModel(
+            IConsumerService consumerService,
+            IAuthenticationService authService,
+            IPermissionService permissionService,
+            IRecordDetailsService recordService,
+            IUserPromptService promptService)
         {
             _consumerService = consumerService ?? throw new ArgumentNullException(nameof(consumerService));
-            _catalogService = catalogService ?? throw new ArgumentNullException(nameof(catalogService));
             _authService = authService ?? throw new ArgumentNullException(nameof(authService));
+            _permissionService = permissionService ?? throw new ArgumentNullException(nameof(permissionService));
+            _recordService = recordService ?? throw new ArgumentNullException(nameof(recordService));
+            _promptService = promptService ?? throw new ArgumentNullException(nameof(promptService));
+        }
 
-            _ = SearchAsync();
+        public async Task OnNavigatedToAsync(object? parameter)
+        {
+            CanManage = await _permissionService.HasAnyAsync(Permissions.ManageMembers);
+            _isReady = true;
+            await SearchAsync();
+        }
+
+        partial void OnSearchQueryChanged(string value) => FilterChanged();
+        partial void OnSelectedProgramChanged(string value) => FilterChanged();
+        partial void OnSelectedDepartmentChanged(string value) => FilterChanged();
+        partial void OnSelectedBatchChanged(string value) => FilterChanged();
+        partial void OnSelectedClearanceChanged(string value) => FilterChanged();
+        partial void OnSelectedAccountStateChanged(string value) => FilterChanged();
+
+        private void FilterChanged()
+        {
+            if (_isReady)
+            {
+                _ = RunDelayedAsync(LoadAsync, LoadFailure);
+            }
         }
 
         [RelayCommand]
-        public async Task SearchAsync()
-        {
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
-            {
-                var results = await _consumerService.SearchStudentsAsync(
-                    string.IsNullOrWhiteSpace(SearchQuery) ? null : SearchQuery.Trim(),
-                    SelectedProgram,
-                    SelectedDepartment,
-                    SelectedBatch,
-                    SelectedClearanceStatus,
-                    SelectedActiveStatus
-                );
+        public Task SearchAsync() => RunAsync(LoadAsync, LoadFailure);
 
-                Students.Clear();
-                foreach (var student in results)
-                {
-                    Students.Add(student);
-                }
-            }
-            catch (Exception ex)
+        private async Task LoadAsync()
+        {
+            ClearanceStatus? clearance = SelectedClearance switch
             {
-                ErrorMessage = $"Failed to load students list: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
+                "Cleared" => ClearanceStatus.Cleared,
+                "Not cleared" => ClearanceStatus.NotCleared,
+                _ => null
+            };
+            Students.Load(await _consumerService.SearchStudentsAsync(
+                SearchQuery,
+                MemberOptions.Selected(SelectedProgram),
+                MemberOptions.Selected(SelectedDepartment),
+                MemberOptions.Selected(SelectedBatch),
+                clearance,
+                MemberOptions.State(SelectedAccountState)));
         }
 
         [RelayCommand]
         private async Task ClearFiltersAsync()
         {
+            _isReady = false;
             SearchQuery = string.Empty;
-            SelectedProgram = null;
-            SelectedDepartment = null;
-            SelectedBatch = null;
-            SelectedClearanceStatus = null;
-            SelectedActiveStatus = null;
-
+            SelectedProgram = SelectedDepartment = SelectedBatch = SelectedClearance = SelectedAccountState = MemberOptions.Any;
+            _isReady = true;
             await SearchAsync();
         }
 
         [RelayCommand]
-        private void AddStudent()
-        {
-            var vm = new StudentFormViewModel(_consumerService, _catalogService, null);
-            var window = new Views.StudentFormWindow(vm);
-            if (window.ShowDialog() == true)
-            {
-                _ = SearchAsync();
-            }
-        }
+        private Task AddStudentAsync() => ShowFormAsync(null, "The student was added.");
 
         [RelayCommand]
-        private void EditStudent(Student? student)
+        private Task EditStudentAsync(Student? student) =>
+            student == null ? Task.CompletedTask : ShowFormAsync(student.Id, "The student was updated.");
+
+        private async Task ShowFormAsync(int? studentId, string message)
         {
-            if (student == null) return;
-
-            var vm = new StudentFormViewModel(_consumerService, _catalogService, student);
-            var window = new Views.StudentFormWindow(vm);
-            if (window.ShowDialog() == true)
+            if (await _recordService.ShowStudentFormAsync(studentId))
             {
-                _ = SearchAsync();
-            }
-        }
-
-        [RelayCommand]
-        private async Task DeleteStudentAsync(Student? student)
-        {
-            if (student == null) return;
-
-            var confirm = MessageBox.Show($"Are you sure you want to delete student '{student.Name}'? This will soft-delete their account but retain fine/borrowing histories.",
-                "Confirm Delete", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-
-            if (confirm == MessageBoxResult.Yes)
-            {
-                IsBusy = true;
-                try
-                {
-                    var userId = _authService.CurrentUser?.Id ?? 1;
-                    await _consumerService.DeleteStudentAsync(student.Id, "Deleted by librarian from UI", userId);
-                    await SearchAsync();
-                }
-                catch (Exception ex)
-                {
-                    ErrorMessage = $"Failed to delete student: {ex.Message}";
-                }
-                finally
-                {
-                    IsBusy = false;
-                }
+                await SearchAsync();
+                StatusMessage = message;
             }
         }
 
         [RelayCommand]
         private void ViewProfile(Student? student)
         {
-            if (student == null) return;
+            if (student != null)
+            {
+                _recordService.OpenMemberProfile(student.Id, MemberType.Student);
+            }
+        }
 
-            var vm = new ConsumerProfileViewModel(_consumerService, student.Id, MemberType.Student);
-            var window = new Views.ConsumerProfileWindow(vm);
-            window.ShowDialog();
+        [RelayCommand]
+        private async Task DeleteStudentAsync(Student? student)
+        {
+            if (student == null)
+            {
+                return;
+            }
+
+            var reason = _promptService.AskForText(
+                "Archive student",
+                $"{student.Name} will leave the active list. Loan and fine history is kept.",
+                "Reason",
+                "Archive",
+                isDangerous: true);
+            if (reason == null)
+            {
+                return;
+            }
+
+            await RunAsync(async () =>
+            {
+                await _consumerService.DeleteStudentAsync(student.Id, reason, _authService.RequireUserId());
+                await LoadAsync();
+                StatusMessage = $"{student.Name} was archived.";
+            }, $"{student.Name} was not archived.");
         }
     }
 }

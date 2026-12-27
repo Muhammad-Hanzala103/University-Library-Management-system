@@ -1,20 +1,12 @@
 using System.Windows;
-using KicsitLibrary.Desktop.ViewModels;
 
 namespace KicsitLibrary.Desktop.Views
 {
     public partial class BookFormWindow : Window
     {
-        public BookFormWindow(BookFormViewModel viewModel)
+        public BookFormWindow()
         {
             InitializeComponent();
-            DataContext = viewModel;
-
-            viewModel.CloseRequest += (result) =>
-            {
-                DialogResult = result;
-                Close();
-            };
         }
     }
 }

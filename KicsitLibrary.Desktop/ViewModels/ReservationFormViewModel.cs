@@ -1,147 +1,144 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using KicsitLibrary.Core.Entities;
-using KicsitLibrary.Core.Enums;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
-using KicsitLibrary.Data;
-using Microsoft.EntityFrameworkCore;
 
-namespace KicsitLibrary.Desktop.ViewModels;
-
-public partial class ReservationFormViewModel : ObservableObject
+namespace KicsitLibrary.Desktop.ViewModels
 {
-    private readonly KicsitLibraryDbContext _context;
-    private readonly IReservationService _reservationService;
-
-    public event Action<bool?>? CloseRequested;
-    public IReadOnlyList<MemberType> MemberTypes { get; } = Enum.GetValues<MemberType>();
-
-    [ObservableProperty] private MemberType _selectedMemberType = MemberType.Student;
-    [ObservableProperty] private string _memberSearchText = string.Empty;
-    [ObservableProperty] private string _bookSearchText = string.Empty;
-    [ObservableProperty] private ObservableCollection<Student> _students = [];
-    [ObservableProperty] private ObservableCollection<FacultyStaff> _facultyStaff = [];
-    [ObservableProperty] private ObservableCollection<BookMaster> _books = [];
-    [ObservableProperty] private Student? _selectedStudent;
-    [ObservableProperty] private FacultyStaff? _selectedFacultyStaff;
-    [ObservableProperty] private BookMaster? _selectedBook;
-    [ObservableProperty] private ReservationEligibilityResult? _eligibility;
-    [ObservableProperty] private string _remarks = string.Empty;
-    [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private bool _isBusy;
-
-    public ReservationFormViewModel(
-        KicsitLibraryDbContext context,
-        IReservationService reservationService)
+    /// <summary>Creates a reservation from a searched member and a searched title.</summary>
+    public partial class ReservationFormViewModel : PageViewModel, IDialogViewModel
     {
-        _context = context;
-        _reservationService = reservationService;
-    }
+        private readonly IReservationService _reservationService;
+        private readonly IConsumerService _consumerService;
+        private readonly ICatalogService _catalogService;
 
-    public Task LoadAsync() => SearchAsync();
+        public event Action<bool>? CloseRequested;
 
-    [RelayCommand]
-    private async Task SearchAsync()
-    {
-        IsBusy = true;
-        try
-        {
-            var memberSearch = MemberSearchText.Trim();
-            var bookSearch = BookSearchText.Trim();
-            Students = new ObservableCollection<Student>(await _context.Students.AsNoTracking()
-                .Where(item => memberSearch == string.Empty ||
-                    item.Name.Contains(memberSearch) ||
-                    item.RegistrationNumber.Contains(memberSearch) ||
-                    (item.Email != null && item.Email.Contains(memberSearch)) ||
-                    (item.CNIC != null && item.CNIC.Contains(memberSearch)))
-                .OrderBy(item => item.Name)
-                .Take(50)
-                .ToListAsync());
-            FacultyStaff = new ObservableCollection<FacultyStaff>(await _context.FacultyStaff.AsNoTracking()
-                .Where(item => memberSearch == string.Empty ||
-                    item.Name.Contains(memberSearch) ||
-                    item.PersonnelNumber.Contains(memberSearch) ||
-                    (item.Email != null && item.Email.Contains(memberSearch)) ||
-                    (item.CNIC != null && item.CNIC.Contains(memberSearch)))
-                .OrderBy(item => item.Name)
-                .Take(50)
-                .ToListAsync());
-            Books = new ObservableCollection<BookMaster>(await _context.BookMasters.AsNoTracking()
-                .Include(bm => bm.BookAuthors).ThenInclude(ba => ba.Author)
-                .Include(bm => bm.BookCopies)
-                .Where(item => bookSearch == string.Empty ||
-                    item.Title.Contains(bookSearch) ||
-                    (item.SubTitle != null && item.SubTitle.Contains(bookSearch)) ||
-                    item.UniqueTitleNumber.Contains(bookSearch) ||
-                    (item.ISBN != null && item.ISBN.Contains(bookSearch)) ||
-                    (item.ISSN != null && item.ISSN.Contains(bookSearch)) ||
-                    item.BookCopies.Any(bc => !bc.IsDeleted && bc.AccessionNumber.Contains(bookSearch)) ||
-                    item.BookAuthors.Any(ba => ba.Author.Name.Contains(bookSearch)))
-                .OrderBy(item => item.Title)
-                .Take(50)
-                .ToListAsync());
-            StatusMessage = "Search results refreshed.";
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Search failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
+        public IReadOnlyList<MemberCategory> Categories => MemberCategory.All;
+        public ObservableCollection<MemberCard> Members { get; } = [];
+        public ObservableCollection<CatalogRow> Materials { get; } = [];
 
-    [RelayCommand]
-    private async Task CheckEligibilityAsync()
-    {
-        var memberId = GetSelectedMemberId();
-        if (!memberId.HasValue || SelectedBook == null)
+        [ObservableProperty] private MemberCategory _selectedCategory = MemberCategory.All[0];
+        [ObservableProperty] private string _memberSearch = string.Empty;
+        [ObservableProperty] private string _materialSearch = string.Empty;
+        [ObservableProperty] private MemberCard? _selectedMember;
+        [ObservableProperty] private CatalogRow? _selectedMaterial;
+        [ObservableProperty] private string _remarks = string.Empty;
+        [ObservableProperty] private string _eligibilityMessage = "Select a member and a title.";
+        [ObservableProperty] private string _createdMessage = string.Empty;
+
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(CreateCommand))]
+        private bool _isEligible;
+
+        public ReservationFormViewModel(
+            IReservationService reservationService,
+            IConsumerService consumerService,
+            ICatalogService catalogService)
         {
-            StatusMessage = "Select a member and book title first.";
-            return;
+            _reservationService = reservationService ?? throw new ArgumentNullException(nameof(reservationService));
+            _consumerService = consumerService ?? throw new ArgumentNullException(nameof(consumerService));
+            _catalogService = catalogService ?? throw new ArgumentNullException(nameof(catalogService));
         }
 
-        Eligibility = await _reservationService.CheckReservationEligibilityAsync(
-            SelectedBook.Id,
-            memberId.Value,
-            SelectedMemberType);
-        StatusMessage = Eligibility.Message;
-    }
-
-    [RelayCommand]
-    private async Task CreateAsync()
-    {
-        var memberId = GetSelectedMemberId();
-        if (!memberId.HasValue || SelectedBook == null)
+        /// <summary>Shows the first records, or the title and member another page already selected.</summary>
+        public async Task LoadAsync(ReservationRequest? request)
         {
-            StatusMessage = "Select a member and book title first.";
-            return;
+            if (request?.Member != null)
+            {
+                SelectedCategory = MemberCategory.For(request.Member.Type);
+                MemberSearch = request.Member.Number;
+            }
+
+            MaterialSearch = request?.AccessionNumber ?? string.Empty;
+            await RunAsync(async () =>
+            {
+                await LoadMembersAsync();
+                await LoadMaterialsAsync();
+            }, "The lists could not be loaded.");
+            SelectedMember = Members.FirstOrDefault(item => item.Id == request?.Member?.Id);
+            SelectedMaterial = Materials.FirstOrDefault(item => item.Id == request?.BookMasterId);
         }
 
-        var result = await _reservationService.CreateReservationAsync(
-            SelectedBook.Id,
-            memberId.Value,
-            SelectedMemberType,
-            Remarks);
-        StatusMessage = result.Succeeded ? result.Message : result.ErrorMessage ?? result.Message;
-        if (result.Succeeded)
+        partial void OnSelectedCategoryChanged(MemberCategory value)
+        {
+            Members.Clear();
+            _ = RunDelayedAsync(LoadMembersAsync, "The member search failed.");
+        }
+
+        partial void OnMemberSearchChanged(string value) =>
+            _ = RunDelayedAsync(LoadMembersAsync, "The member search failed.");
+
+        partial void OnMaterialSearchChanged(string value) =>
+            _ = RunDelayedAsync(LoadMaterialsAsync, "The material search failed.");
+
+        partial void OnSelectedMemberChanged(MemberCard? value) => CheckSelection();
+        partial void OnSelectedMaterialChanged(CatalogRow? value) => CheckSelection();
+
+        private async Task LoadMembersAsync()
+        {
+            var matches = await MemberCard.SearchAsync(_consumerService, SelectedCategory.Type, MemberSearch, 30);
+            Members.Clear();
+            foreach (var match in matches)
+            {
+                Members.Add(match);
+            }
+        }
+
+        private async Task LoadMaterialsAsync()
+        {
+            var page = await _catalogService.SearchCatalogAsync(new CatalogSearch { Text = MaterialSearch, PageSize = 30 });
+            Materials.Clear();
+            foreach (var book in page.Items)
+            {
+                Materials.Add(new CatalogRow(book));
+            }
+        }
+
+        private void CheckSelection()
+        {
+            IsEligible = false;
+            EligibilityMessage = "Select a member and a title.";
+            if (SelectedMember is not { } member || SelectedMaterial is not { } material)
+            {
+                return;
+            }
+
+            _ = RunAsync(async () =>
+            {
+                var result = await _reservationService.CheckReservationEligibilityAsync(material.Id, member.Id, member.Type);
+                if (SelectedMember == member && SelectedMaterial == material)
+                {
+                    IsEligible = result.IsEligible;
+                    EligibilityMessage = result.Message;
+                }
+            }, "The reservation could not be checked.");
+        }
+
+        [RelayCommand(CanExecute = nameof(IsEligible))]
+        private Task CreateAsync() => RunAsync(async () =>
+        {
+            var result = await _reservationService.CreateReservationAsync(
+                SelectedMaterial!.Id,
+                SelectedMember!.Id,
+                SelectedMember.Type,
+                Remarks);
+            if (!result.Succeeded)
+            {
+                ErrorMessage = result.ErrorMessage ?? result.Message;
+                return;
+            }
+
+            CreatedMessage = $"Reservation {result.Reservation!.ReservationNumber} was created for {SelectedMember.Name}.";
             CloseRequested?.Invoke(true);
+        }, "The reservation was not created.");
+
+        [RelayCommand]
+        private void Cancel() => CloseRequested?.Invoke(false);
     }
-
-    [RelayCommand]
-    private void Cancel() => CloseRequested?.Invoke(false);
-
-    partial void OnSelectedMemberTypeChanged(MemberType value)
-    {
-        Eligibility = null;
-        StatusMessage = string.Empty;
-    }
-
-    private int? GetSelectedMemberId() =>
-        SelectedMemberType == MemberType.Student
-            ? SelectedStudent?.Id
-            : SelectedFacultyStaff?.Id;
 }

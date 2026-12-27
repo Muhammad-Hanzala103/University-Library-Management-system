@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using KicsitLibrary.Core.Entities;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
 using KicsitLibrary.Data;
@@ -21,13 +22,6 @@ namespace KicsitLibrary.Services
         private readonly IActivityLogService _activityLogService;
         private readonly IRuntimePathService _runtimePathService;
 
-        // Sensitive setting keys that should be masked
-        private static readonly HashSet<string> SensitiveKeys = new()
-        {
-            "SmtpPassword",
-            "SmtpUser"
-        };
-
         // Settings that require application restart
         private static readonly HashSet<string> RestartRequiredKeys = new()
         {
@@ -37,63 +31,181 @@ namespace KicsitLibrary.Services
             "DatabaseFileName"
         };
 
-        // Settings grouped by category
+        // Each setting belongs to exactly one section. The order here is the order on screen.
         private static readonly Dictionary<string, string[]> CategoryMappings = new()
         {
-            ["General"] = new[] { "FinePerDay", "StudentIssueLimit", "FacultyIssueLimit", "StaffIssueLimit", "DefaultIssueDays", "ReservationExpiryDays" },
-            ["Branding"] = new[] { "SmtpFromName", "ReportHeader", "ReportFooter" },
-            ["Email and SMTP"] = new[] { "SmtpHost", "SmtpPort", "SmtpUseSsl", "SmtpUser", "SmtpPassword", "SmtpFromEmail", "SmtpFromName", "EmailNotificationEnabled" },
-            ["Backup"] = new[] { "BackupDefaultFolder", "BackupVerifyAfterCreation", "BackupCompressionEnabled" },
-            ["Restore"] = new[] { "RestoreStagingRoot", "RestoreCheckInability" },
-            ["Automatic Backup"] = new[] { "AutomaticBackupEnabled", "AutomaticBackupIntervalHours", "AutomaticBackupStartTime", "MaxBackupRetryCount" },
-            ["Retention"] = new[] { "BackupRetentionDays", "AutomaticBackupRetentionDays" },
-            ["Ownership and Locks"] = new[] { "SingleInstanceMode", "CriticalOperationLockTimeoutSeconds", "LockFileRetentionMinutes" },
-            ["Documents"] = new[] { "DocumentStorageRoot", "DocumentMaxFileSizeMb", "DocumentAllowPhysicalDelete", "DocumentAllowedExtensions" },
-            ["Runtime Paths"] = new[] { "RuntimeDataRoot", "RuntimeStorageMode", "UseReleaseDataRoot", "DatabaseFileName", "DocumentsFolderName", "BackupsFolderName", "ReportsFolderName", "CertificatesFolderName", "RestoreStagingFolderName", "LogsFolderName", "TempFolderName", "LocksFolderName" },
-            ["Reports"] = new[] { "ReportHeader", "ReportFooter", "ReportDateFormat" },
-            ["Hints and Theme"] = new[] { "ShowHelpfulHints" },
-            ["Security"] = new[] { "OverdueSchedulerEnabled", "OverdueSchedulerStartupRun", "OverdueSchedulerAutoEmail", "MaxNotificationRetryCount" },
-            ["Advanced"] = new[] { "OverdueSchedulerIntervalHours", "NotificationCooldownHours" }
+            ["General"] = new[] { "InstituteName", "InstituteAddress", "LibraryName", "ApplicationDisplayName", "StudentIssueLimit", "FacultyIssueLimit", "StaffIssueLimit", "DefaultIssueDays", "FinePerDay", "LostDamageSurcharge", "ReservationExpiryDays", "PendingReservationDays" },
+            ["Email SMTP"] = new[] { "EmailNotificationEnabled", "SmtpHost", "SmtpPort", "SmtpUseSsl", "SmtpUser", "SmtpPassword", "SmtpFromEmail", "SmtpFromName" },
+            ["Notifications"] = new[] { "OverdueNotificationsEnabled", "ReservationNotificationsEnabled", "FineNotificationsEnabled", "LoginNotificationsEnabled", "NotificationCooldownHours", "MaxNotificationRetryCount" },
+            ["SMS and WhatsApp"] = new[] { "SmsNotificationEnabled", "WhatsAppNotificationEnabled", "SmsTwilioAccountSid", "SmsTwilioAuthToken", "SmsTwilioFromNumber", "WhatsAppTwilioFromNumber" },
+            ["Scheduler"] = new[] { "OverdueSchedulerEnabled", "OverdueSchedulerRunOnStartup", "OverdueSchedulerIntervalMinutes", "OverdueSchedulerSendPendingEmails", "ReservationWorkerEnabled", "ReservationWorkerIntervalMinutes", "FineReminderWorkerEnabled", "FineReminderIntervalHours" },
+            ["Backups"] = new[] { "BackupDefaultFolder", "BackupVerifyAfterCreation", "BackupCompressionEnabled", "BackupRetentionDays", "AutomaticBackupEnabled", "AutomaticBackupIntervalHours", "AutomaticBackupRetentionEnabled", "AutomaticBackupRetentionDays" },
+            ["Security"] = new[] { "MaxFailedLoginAttempts", "LoginLockoutMinutes", "SingleInstanceMode", "CriticalOperationLockTimeoutSeconds", "LockFileRetentionMinutes" },
+            ["Authentication"] = new[] { "AllowAccountRequests" },
+            ["Two Factor Authentication"] = new[] { "TwoFactorEnabled", "TwoFactorRequiredForAdministrators", "OtpExpiryMinutes", "OtpMaxAttempts", "OtpResendCooldownSeconds" },
+            ["External Login"] = new[] { "MicrosoftLoginEnabled", "MicrosoftClientId", "MicrosoftTenantId", "GoogleLoginEnabled", "GoogleClientId", "GoogleClientSecret" },
+            ["UI Preferences"] = new[] { "UiAnimationsEnabled", "UiSidebarCompact", "ShowHelpfulHints" },
+            ["Reports"] = new[] { "ReportHeader", "ReportFooter" },
+            ["Documents"] = new[] { "DocumentStorageRoot", "DocumentMaxFileSizeMb", "DocumentAllowedExtensions" },
+            ["Runtime Paths"] = new[] { "RuntimeDataRoot", "RuntimeStorageMode", "UseReleaseDataRoot", "DatabaseFileName", "DocumentsFolderName", "BackupsFolderName", "ReportsFolderName", "CertificatesFolderName", "RestoreStagingFolderName", "LogsFolderName", "TempFolderName", "LocksFolderName" }
+        };
+
+        private static readonly Dictionary<string, string> DisplayNames = new()
+        {
+            ["InstituteName"] = "Organization name",
+            ["InstituteAddress"] = "Organization address",
+            ["LibraryName"] = "Library name",
+            ["ApplicationDisplayName"] = "Application display name",
+            ["StudentIssueLimit"] = "Student borrowing limit",
+            ["FacultyIssueLimit"] = "Faculty borrowing limit",
+            ["StaffIssueLimit"] = "Staff borrowing limit",
+            ["DefaultIssueDays"] = "Loan period (days)",
+            ["FinePerDay"] = "Overdue fine per day (Rs.)",
+            ["LostDamageSurcharge"] = "Lost or damaged surcharge (Rs.)",
+            ["ReservationExpiryDays"] = "Pickup period for a ready reservation (days)",
+            ["PendingReservationDays"] = "Waiting period for a reservation (days)",
+            ["EmailNotificationEnabled"] = "Turn on email delivery",
+            ["SmtpHost"] = "SMTP host",
+            ["SmtpPort"] = "Port",
+            ["SmtpUseSsl"] = "Use SSL or STARTTLS",
+            ["SmtpUser"] = "User name",
+            ["SmtpPassword"] = "Password or app password",
+            ["SmtpFromEmail"] = "From email",
+            ["SmtpFromName"] = "From name",
+            ["OverdueNotificationsEnabled"] = "Overdue emails",
+            ["ReservationNotificationsEnabled"] = "Reservation emails",
+            ["FineNotificationsEnabled"] = "Fine emails",
+            ["LoginNotificationsEnabled"] = "Email me about new sign ins",
+            ["NotificationCooldownHours"] = "Hours between reminders for the same item",
+            ["MaxNotificationRetryCount"] = "Maximum delivery attempts",
+            ["SmsNotificationEnabled"] = "Turn on SMS delivery",
+            ["WhatsAppNotificationEnabled"] = "Turn on WhatsApp delivery",
+            ["SmsTwilioAccountSid"] = "Twilio account SID",
+            ["SmsTwilioAuthToken"] = "Twilio auth token",
+            ["SmsTwilioFromNumber"] = "SMS sender number",
+            ["WhatsAppTwilioFromNumber"] = "WhatsApp sender number",
+            ["OverdueSchedulerEnabled"] = "Overdue scheduler",
+            ["OverdueSchedulerRunOnStartup"] = "Run overdue check after start",
+            ["OverdueSchedulerIntervalMinutes"] = "Overdue check interval (minutes)",
+            ["OverdueSchedulerSendPendingEmails"] = "Send emails during the overdue run",
+            ["ReservationWorkerEnabled"] = "Reservation worker",
+            ["ReservationWorkerIntervalMinutes"] = "Reservation check interval (minutes)",
+            ["FineReminderWorkerEnabled"] = "Fine reminder worker",
+            ["FineReminderIntervalHours"] = "Fine reminder interval (hours)",
+            ["MaxFailedLoginAttempts"] = "Wrong passwords before lockout",
+            ["LoginLockoutMinutes"] = "Lockout time (minutes)",
+            ["SingleInstanceMode"] = "Allow only one running copy",
+            ["AllowAccountRequests"] = "Allow new account requests from the login screen",
+            ["TwoFactorEnabled"] = "Allow two factor authentication",
+            ["TwoFactorRequiredForAdministrators"] = "Require it for administrators",
+            ["OtpExpiryMinutes"] = "Code validity (minutes)",
+            ["OtpMaxAttempts"] = "Wrong codes allowed",
+            ["OtpResendCooldownSeconds"] = "Wait before a new code (seconds)",
+            ["MicrosoftLoginEnabled"] = "Microsoft sign in",
+            ["MicrosoftClientId"] = "Microsoft application (client) ID",
+            ["MicrosoftTenantId"] = "Microsoft tenant ID",
+            ["GoogleLoginEnabled"] = "Google sign in",
+            ["GoogleClientId"] = "Google desktop client ID",
+            ["GoogleClientSecret"] = "Google client secret",
+            ["UiAnimationsEnabled"] = "Animations",
+            ["UiSidebarCompact"] = "Start with a compact sidebar",
+            ["ShowHelpfulHints"] = "Helpful hints"
         };
 
         // Default values for settings (used when not found or needs reset)
         private static readonly Dictionary<string, string> DefaultValues = new()
         {
+            ["LibraryName"] = "Central Library",
+            ["ApplicationDisplayName"] = "Ilm-o-Kutub System",
             ["FinePerDay"] = "10",
+            ["LostDamageSurcharge"] = "200",
             ["StudentIssueLimit"] = "3",
             ["FacultyIssueLimit"] = "10",
             ["StaffIssueLimit"] = "5",
             ["DefaultIssueDays"] = "14",
             ["ReservationExpiryDays"] = "3",
+            ["PendingReservationDays"] = "60",
             ["SmtpHost"] = "",
             ["SmtpPort"] = "587",
-            ["SmtpUseSsl"] = "False",
+            ["SmtpUseSsl"] = "True",
             ["SmtpUser"] = "",
             ["SmtpPassword"] = "",
-            ["SmtpFromEmail"] = "library@institution.edu",
+            ["SmtpFromEmail"] = "",
             ["SmtpFromName"] = "Ilm-o-Kutub System",
             ["EmailNotificationEnabled"] = "False",
+            ["OverdueNotificationsEnabled"] = "True",
+            ["ReservationNotificationsEnabled"] = "True",
+            ["FineNotificationsEnabled"] = "True",
+            ["LoginNotificationsEnabled"] = "False",
+            ["SmsNotificationEnabled"] = "False",
+            ["WhatsAppNotificationEnabled"] = "False",
             ["BackupDefaultFolder"] = "",
             ["BackupVerifyAfterCreation"] = "True",
             ["BackupCompressionEnabled"] = "False",
             ["AutomaticBackupEnabled"] = "False",
             ["AutomaticBackupIntervalHours"] = "24",
+            ["AutomaticBackupRetentionEnabled"] = "False",
             ["AutomaticBackupRetentionDays"] = "30",
-            ["BackupRetentionDays"] = "90",
-            ["CriticalOperationLockTimeoutSeconds"] = "30",
+            ["BackupRetentionDays"] = "30",
+            ["SingleInstanceMode"] = "True",
+            ["CriticalOperationLockTimeoutSeconds"] = "15",
             ["LockFileRetentionMinutes"] = "120",
+            ["MaxFailedLoginAttempts"] = "5",
+            ["LoginLockoutMinutes"] = "15",
+            ["AllowAccountRequests"] = "True",
+            ["TwoFactorEnabled"] = "True",
+            ["TwoFactorRequiredForAdministrators"] = "False",
+            ["OtpExpiryMinutes"] = "5",
+            ["OtpMaxAttempts"] = "3",
+            ["OtpResendCooldownSeconds"] = "60",
+            ["MicrosoftLoginEnabled"] = "False",
+            ["GoogleLoginEnabled"] = "False",
             ["DocumentMaxFileSizeMb"] = "25",
             ["DocumentAllowedExtensions"] = ".pdf,.docx,.xlsx,.jpg,.jpeg,.png",
             ["UseReleaseDataRoot"] = "False",
             ["RuntimeStorageMode"] = "Development",
             ["DatabaseFileName"] = "KicsitLibrary.db",
+            ["UiAnimationsEnabled"] = "True",
+            ["UiSidebarCompact"] = "False",
             ["ShowHelpfulHints"] = "True",
             ["OverdueSchedulerEnabled"] = "False",
-            ["OverdueSchedulerStartupRun"] = "False",
-            ["OverdueSchedulerAutoEmail"] = "False",
+            ["OverdueSchedulerRunOnStartup"] = "False",
+            ["OverdueSchedulerIntervalMinutes"] = "60",
+            ["OverdueSchedulerSendPendingEmails"] = "False",
+            ["ReservationWorkerEnabled"] = "True",
+            ["ReservationWorkerIntervalMinutes"] = "15",
+            ["FineReminderWorkerEnabled"] = "False",
+            ["FineReminderIntervalHours"] = "24",
             ["MaxNotificationRetryCount"] = "3",
-            ["OverdueSchedulerIntervalHours"] = "24",
             ["NotificationCooldownHours"] = "24"
+        };
+
+        // Whole number settings with their allowed range
+        private static readonly Dictionary<string, (int Minimum, int Maximum, string Message)> IntegerRules = new()
+        {
+            ["SmtpPort"] = (1, 65535, "SMTP port must be between 1 and 65535"),
+            ["AutomaticBackupIntervalHours"] = (1, 8760, "Backup interval must be between 1 and 8760 hours"),
+            ["AutomaticBackupRetentionDays"] = (1, 3650, "Retention days must be between 1 and 3650"),
+            ["BackupRetentionDays"] = (1, 3650, "Retention days must be between 1 and 3650"),
+            ["DocumentMaxFileSizeMb"] = (1, 500, "Document size must be between 1 and 500 MB"),
+            ["CriticalOperationLockTimeoutSeconds"] = (1, 300, "Lock timeout must be between 1 and 300 seconds"),
+            ["LockFileRetentionMinutes"] = (5, 10080, "Lock retention must be between 5 and 10080 minutes"),
+            ["OverdueSchedulerIntervalMinutes"] = (5, 10080, "Scheduler interval must be between 5 and 10080 minutes"),
+            ["ReservationWorkerIntervalMinutes"] = (1, 1440, "Reservation check interval must be between 1 and 1440 minutes"),
+            ["FineReminderIntervalHours"] = (1, 720, "Fine reminder interval must be between 1 and 720 hours"),
+            ["NotificationCooldownHours"] = (1, 720, "Cooldown hours must be between 1 and 720"),
+            ["MaxNotificationRetryCount"] = (1, 10, "Delivery attempts must be between 1 and 10"),
+            ["StudentIssueLimit"] = (1, 100, "Issue limit must be between 1 and 100"),
+            ["FacultyIssueLimit"] = (1, 100, "Issue limit must be between 1 and 100"),
+            ["StaffIssueLimit"] = (1, 100, "Issue limit must be between 1 and 100"),
+            ["DefaultIssueDays"] = (1, 365, "Issue days must be between 1 and 365"),
+            ["ReservationExpiryDays"] = (1, 90, "Expiry days must be between 1 and 90"),
+            ["PendingReservationDays"] = (1, 365, "Waiting days must be between 1 and 365"),
+            ["MaxFailedLoginAttempts"] = (3, 20, "Allowed attempts must be between 3 and 20"),
+            ["LoginLockoutMinutes"] = (1, 1440, "Lockout time must be between 1 and 1440 minutes"),
+            ["OtpExpiryMinutes"] = (1, 30, "Code validity must be between 1 and 30 minutes"),
+            ["OtpMaxAttempts"] = (1, 10, "Allowed codes must be between 1 and 10"),
+            ["OtpResendCooldownSeconds"] = (15, 600, "The wait must be between 15 and 600 seconds")
         };
 
         public SettingsManagementService(
@@ -249,37 +361,53 @@ namespace KicsitLibrary.Services
                 cancellationToken);
         }
 
-        public async Task<SettingsValidationResult> ValidateSettingAsync(string key, string value, CancellationToken cancellationToken = default)
+        public Task<SettingsValidationResult> ValidateSettingAsync(string key, string value, CancellationToken cancellationToken = default)
         {
-            var dataType = DetermineDataType(key);
-            if (dataType == "Boolean")
+            return Task.FromResult(Validate(key, value ?? string.Empty));
+        }
+
+        private static SettingsValidationResult Validate(string key, string value)
+        {
+            if (DetermineDataType(key) == "Boolean")
             {
                 return ValidateBoolean(value);
             }
 
+            if (IntegerRules.TryGetValue(key, out var rule))
+            {
+                return ValidateInteger(value, rule.Minimum, rule.Maximum, rule.Message);
+            }
+
             return key switch
             {
-                "SmtpPort" => ValidateInteger(value, 1, 65535, "SMTP port must be between 1 and 65535"),
-                "AutomaticBackupIntervalHours" => ValidateInteger(value, 1, int.MaxValue, "Backup interval must be positive"),
-                "AutomaticBackupRetentionDays" => ValidateInteger(value, 1, int.MaxValue, "Retention days must be positive"),
-                "BackupRetentionDays" => ValidateInteger(value, 1, int.MaxValue, "Retention days must be positive"),
-                "DocumentMaxFileSizeMb" => ValidateInteger(value, 1, 500, "Document size must be between 1 and 500 MB"),
                 "DocumentAllowedExtensions" => ValidateExtensions(value),
                 "DatabaseFileName" => ValidateDatabaseFileName(value),
-                "CriticalOperationLockTimeoutSeconds" => ValidateInteger(value, 1, 300, "Lock timeout must be between 1 and 300 seconds"),
-                "LockFileRetentionMinutes" => ValidateInteger(value, 5, 10080, "Lock retention must be between 5 and 10080 minutes"),
-                "OverdueSchedulerIntervalHours" => ValidateInteger(value, 1, int.MaxValue, "Scheduler interval must be positive"),
-                "NotificationCooldownHours" => ValidateInteger(value, 0, int.MaxValue, "Cooldown hours must be non-negative"),
-                "StudentIssueLimit" => ValidateInteger(value, 1, 100, "Issue limit must be between 1 and 100"),
-                "FacultyIssueLimit" => ValidateInteger(value, 1, 100, "Issue limit must be between 1 and 100"),
-                "StaffIssueLimit" => ValidateInteger(value, 1, 100, "Issue limit must be between 1 and 100"),
-                "DefaultIssueDays" => ValidateInteger(value, 1, 365, "Issue days must be between 1 and 365"),
-                "ReservationExpiryDays" => ValidateInteger(value, 1, 90, "Expiry days must be between 1 and 90"),
                 "FinePerDay" => ValidateDecimal(value, 0, 10000, "Fine per day must be between 0 and 10000"),
+                "LostDamageSurcharge" => ValidateDecimal(value, 0, 100000, "Surcharge must be between 0 and 100000"),
                 "RuntimeDataRoot" => ValidateRuntimePath(value),
+                "RuntimeStorageMode" => Require(value is "Development" or "Release", "Choose Development or Release"),
+                "SmtpFromEmail" => Require(
+                    value.Length == 0 || LibraryValidator.IsEmailValid(value),
+                    "Enter a valid sender address, for example library@example.com"),
+                "SmtpHost" => Require(!value.Trim().Contains(' '), "The host name cannot contain spaces"),
+                "InstituteName" or "LibraryName" or "ApplicationDisplayName" => Require(
+                    !string.IsNullOrWhiteSpace(value) && value.Length <= 200,
+                    "Enter a name of up to 200 characters"),
+                "MicrosoftClientId" => Require(
+                    value.Length == 0 || Guid.TryParse(value, out _),
+                    "The Microsoft client ID must look like 00000000-0000-0000-0000-000000000000"),
+                "MicrosoftTenantId" => Require(
+                    value.Trim().ToLowerInvariant() is not ("common" or "organizations" or "consumers"),
+                    "Use the tenant ID of the institution. Shared tenants cannot be trusted for account matching"),
+                "GoogleClientId" => Require(
+                    value.Length == 0 || value.Trim().EndsWith(".apps.googleusercontent.com", StringComparison.OrdinalIgnoreCase),
+                    "The Google client ID must end with .apps.googleusercontent.com"),
                 _ => new SettingsValidationResult { IsValid = true }
             };
         }
+
+        private static SettingsValidationResult Require(bool isValid, string message) =>
+            new() { IsValid = isValid, ErrorMessage = isValid ? null : message };
 
         public async Task<SettingsExportResult> ExportSettingsSnapshotAsync(int? userId, CancellationToken cancellationToken = default)
         {
@@ -295,7 +423,10 @@ namespace KicsitLibrary.Services
 
                 var json = JsonSerializer.Serialize(exportData, new JsonSerializerOptions { WriteIndented = true });
 
-                var exportFolder = Path.Combine(Path.GetTempPath(), "Settings Exports");
+                var reportRoot = await _runtimePathService.GetReportExportRootAsync(cancellationToken);
+                var exportFolder = Path.Combine(
+                    string.IsNullOrWhiteSpace(reportRoot) ? Path.GetTempPath() : reportRoot,
+                    "Settings Exports");
                 Directory.CreateDirectory(exportFolder);
 
                 var fileName = $"Settings_Snapshot_{DateTime.UtcNow:yyyyMMdd_HHmmss}.json";
@@ -356,6 +487,7 @@ namespace KicsitLibrary.Services
             {
                 var categorySettings = allSettings
                     .Where(s => keys.Contains(s.Key))
+                    .OrderBy(s => Array.IndexOf(keys, s.Key))
                     .ToList();
 
                 if (categorySettings.Count > 0)
@@ -368,7 +500,7 @@ namespace KicsitLibrary.Services
                 }
             }
 
-            return categories.OrderBy(c => c.Name).ToList();
+            return categories;
         }
 
         public string? GetDefaultValue(string key) =>
@@ -378,13 +510,13 @@ namespace KicsitLibrary.Services
             RestartRequiredKeys.Contains(key);
 
         public bool IsSettingSensitive(string key) =>
-            SensitiveKeys.Contains(key);
+            SystemSettings.IsSensitive(key);
 
         #region Private Helpers
 
         private SettingsItemView MapToView(SystemSettings setting)
         {
-            var category = CategoryMappings.FirstOrDefault(kvp => kvp.Value.Contains(setting.Key)).Key ?? "Advanced";
+            var category = CategoryMappings.FirstOrDefault(kvp => kvp.Value.Contains(setting.Key)).Key ?? "Other";
             var isSensitive = IsSettingSensitive(setting.Key);
             var maskedValue = MaskSensitiveValue(setting.Key, setting.Value);
 
@@ -393,8 +525,13 @@ namespace KicsitLibrary.Services
                 Key = setting.Key,
                 DisplayName = HumanizeKey(setting.Key),
                 Category = category,
-                Description = setting.Description,
-                Value = setting.Value,
+                // Older databases still describe the password as a development placeholder.
+                Description = setting.Key == "SmtpPassword"
+                    ? "Stored encrypted and never shown again"
+                    : setting.Description,
+                // Stored credentials never leave the service, not even to the settings screen.
+                Value = isSensitive ? string.Empty : setting.Value,
+                HasValue = !string.IsNullOrEmpty(setting.Value),
                 MaskedValue = maskedValue,
                 DefaultValue = GetDefaultValue(setting.Key) ?? string.Empty,
                 DataType = DetermineDataType(setting.Key),
@@ -413,30 +550,34 @@ namespace KicsitLibrary.Services
 
         private string HumanizeKey(string key)
         {
+            if (DisplayNames.TryGetValue(key, out var displayName))
+            {
+                return displayName;
+            }
+
             var result = System.Text.RegularExpressions.Regex.Replace(key, "([a-z])([A-Z])", "$1 $2");
             return System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(result);
         }
 
-        private string DetermineDataType(string key) =>
-            key switch
+        private static string DetermineDataType(string key)
+        {
+            if (IntegerRules.ContainsKey(key))
             {
-                "SmtpPort" or "StudentIssueLimit" or "FacultyIssueLimit" or "StaffIssueLimit"
-                    or "DefaultIssueDays" or "ReservationExpiryDays" or "AutomaticBackupIntervalHours"
-                    or "AutomaticBackupRetentionDays" or "BackupRetentionDays" or "DocumentMaxFileSizeMb"
-                    or "CriticalOperationLockTimeoutSeconds" or "LockFileRetentionMinutes"
-                    or "OverdueSchedulerIntervalHours" or "NotificationCooldownHours"
-                    or "MaxNotificationRetryCount" or "MaxBackupRetryCount" => "Integer",
+                return "Integer";
+            }
 
-                "SmtpUseSsl" or "BackupVerifyAfterCreation" or "BackupCompressionEnabled"
-                    or "AutomaticBackupEnabled" or "DocumentAllowPhysicalDelete" or "UseReleaseDataRoot"
-                    or "EmailNotificationEnabled" or "OverdueSchedulerEnabled" or "OverdueSchedulerStartupRun"
-                    or "OverdueSchedulerAutoEmail" or "SingleInstanceMode" or "ShowHelpfulHints" => "Boolean",
+            if (key is "FinePerDay" or "LostDamageSurcharge")
+            {
+                return "Decimal";
+            }
 
-                "FinePerDay" => "Decimal",
-                _ => "String"
-            };
+            return key is "DocumentAllowPhysicalDelete" or "UseReleaseDataRoot" ||
+                   (DefaultValues.TryGetValue(key, out var value) && bool.TryParse(value, out _))
+                ? "Boolean"
+                : "String";
+        }
 
-        private SettingsValidationResult ValidateInteger(string value, int min, int max, string errorMessage)
+        private static SettingsValidationResult ValidateInteger(string value, int min, int max, string errorMessage)
         {
             if (!int.TryParse(value, out var intValue))
                 return new() { IsValid = false, ErrorMessage = $"{errorMessage}" };
@@ -445,7 +586,7 @@ namespace KicsitLibrary.Services
             return new() { IsValid = true };
         }
 
-        private SettingsValidationResult ValidateDecimal(string value, decimal min, decimal max, string errorMessage)
+        private static SettingsValidationResult ValidateDecimal(string value, decimal min, decimal max, string errorMessage)
         {
             if (!decimal.TryParse(value, CultureInfo.InvariantCulture, out var decValue))
                 return new() { IsValid = false, ErrorMessage = "Must be a valid decimal number" };
@@ -454,14 +595,14 @@ namespace KicsitLibrary.Services
             return new() { IsValid = true };
         }
 
-        private SettingsValidationResult ValidateBoolean(string value)
+        private static SettingsValidationResult ValidateBoolean(string value)
         {
             if (!bool.TryParse(value, out _))
                 return new() { IsValid = false, ErrorMessage = "Value must be 'True' or 'False'" };
             return new() { IsValid = true };
         }
 
-        private SettingsValidationResult ValidateExtensions(string value)
+        private static SettingsValidationResult ValidateExtensions(string value)
         {
             if (string.IsNullOrEmpty(value))
                 return new() { IsValid = false, ErrorMessage = "At least one extension must be allowed" };
@@ -479,7 +620,7 @@ namespace KicsitLibrary.Services
             return new() { IsValid = true };
         }
 
-        private SettingsValidationResult ValidateDatabaseFileName(string value)
+        private static SettingsValidationResult ValidateDatabaseFileName(string value)
         {
             if (string.IsNullOrEmpty(value))
                 return new() { IsValid = false, ErrorMessage = "Database file name cannot be empty" };
@@ -490,7 +631,7 @@ namespace KicsitLibrary.Services
             return new() { IsValid = true };
         }
 
-        private SettingsValidationResult ValidateRuntimePath(string value)
+        private static SettingsValidationResult ValidateRuntimePath(string value)
         {
             if (string.IsNullOrEmpty(value))
                 return new() { IsValid = true }; // Empty is allowed (uses default)

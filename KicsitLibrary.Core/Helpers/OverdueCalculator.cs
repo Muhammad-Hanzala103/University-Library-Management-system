@@ -21,5 +21,17 @@ namespace KicsitLibrary.Core.Helpers
         {
             return Math.Max(0, overdueDays) * Math.Max(0, finePerDay);
         }
+
+        /// <summary>
+        /// Overdue days for stored UTC timestamps, counted in whole local calendar days.
+        /// Every screen and service uses this rule, so a loan is never late on its due date.
+        /// </summary>
+        public static int CalculateOverdueDaysFromUtc(DateTime expectedReturnUtc, DateTime asOfUtc) =>
+            CalculateOverdueDays(ToLocal(expectedReturnUtc), ToLocal(asOfUtc));
+
+        private static DateTime ToLocal(DateTime value) =>
+            value.Kind == DateTimeKind.Local
+                ? value
+                : DateTime.SpecifyKind(value, DateTimeKind.Utc).ToLocalTime();
     }
 }

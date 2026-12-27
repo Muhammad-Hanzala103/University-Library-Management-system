@@ -1,60 +1,79 @@
 <Window x:Class="KicsitLibrary.Desktop.Views.RestorePreviewWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Verified SQLite Restore"
-        Width="760"
-        Height="720"
-        WindowStartupLocation="CenterOwner">
-    <ScrollViewer>
-        <Border Style="{StaticResource CardStyle}" Margin="15">
+        xmlns:local="clr-namespace:KicsitLibrary.Desktop"
+        xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers"
+        Title="Restore Backup" Width="720" Height="680" MinWidth="560" MinHeight="460"
+        ResizeMode="CanResize" Style="{StaticResource AppWindowStyle}"
+        helpers:DialogBehavior.CloseWithViewModel="True">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="Restore Backup" Style="{StaticResource TitleTextStyle}"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
             <StackPanel>
-                <TextBlock Text="Verified Local SQLite Restore" FontSize="22" FontWeight="Bold"
-                           Foreground="{StaticResource PrimaryBrush}"/>
-                <TextBlock Text="Restore is staged and applied only during the next application startup."
-                           Foreground="{StaticResource WarningBrush}" FontWeight="SemiBold"
-                           Margin="0,6,0,12" TextWrapping="Wrap"/>
-
-                <TextBlock Text="Backup file" FontWeight="SemiBold"/>
-                <TextBox Text="{Binding Preview.BackupFilePath}" IsReadOnly="True" TextWrapping="Wrap"/>
-                <WrapPanel Margin="0,8,0,0">
-                    <TextBlock Text="{Binding Preview.BackupSizeBytes, StringFormat=Size: {0:N0} bytes}" Margin="0,0,18,0"/>
-                    <TextBlock Text="{Binding Preview.IntegrityCheckPassed, StringFormat=Integrity passed: {0}}" Margin="0,0,18,0"/>
-                    <TextBlock Text="{Binding Preview.DetectedTablesCount, StringFormat=Tables: {0}}"/>
-                </WrapPanel>
-                <WrapPanel Margin="0,4,0,0">
-                    <TextBlock Text="{Binding Preview.DetectedUserCount, StringFormat=Users: {0}}" Margin="0,0,18,0"/>
-                    <TextBlock Text="{Binding Preview.DetectedBookCopyCount, StringFormat=Book copies: {0}}" Margin="0,0,18,0"/>
-                    <TextBlock Text="{Binding Preview.DetectedIssueRecordCount, StringFormat=Issues: {0}}"/>
-                </WrapPanel>
-                <TextBlock Text="SHA-256 checksum" FontWeight="SemiBold" Margin="0,8,0,0"/>
-                <TextBox Text="{Binding Preview.ChecksumSha256}" IsReadOnly="True" TextWrapping="Wrap"/>
-
-                <StackPanel Margin="0,12,0,0">
-                    <TextBlock Text="Reason (required)" FontWeight="SemiBold"/>
-                    <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Text="Type RESTORE exactly" FontWeight="SemiBold" Margin="0,8,0,0"/>
-                    <TextBox Text="{Binding ConfirmationText, UpdateSourceTrigger=PropertyChanged}"/>
-                    <CheckBox Content="Create mandatory safety backup"
-                              IsChecked="{Binding CreateSafetyBackup}" Margin="0,8,0,0"/>
-                    <CheckBox Content="Verify backup before restore"
-                              IsChecked="{Binding VerifyBeforeRestore}"/>
-                    <CheckBox Content="Verify restored database after startup replacement"
-                              IsChecked="{Binding VerifyAfterRestore}"/>
-                    <TextBlock Text="A verified safety backup is always required. The active database is never replaced while the application is running."
-                               Foreground="{StaticResource DangerBrush}" FontWeight="SemiBold"
-                               Margin="0,8,0,0" TextWrapping="Wrap"/>
-                </StackPanel>
-
-                <WrapPanel Margin="0,14,0,0">
-                    <Button Content="Validate Backup" Command="{Binding ValidateCommand}"
-                            ToolTip="Re-run integrity and schema validation on this backup."
-                            Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"/>
-                    <Button Content="Stage Restore" Command="{Binding RestoreCommand}"
-                            ToolTip="Create a safety backup and stage this verified restore for restart."
-                            Style="{StaticResource PrimaryButton}"/>
-                </WrapPanel>
-                <TextBlock Text="{Binding StatusMessage}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Content of the backup" Style="{StaticResource CardTitleStyle}"/>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="File">
+                            <TextBlock Text="{Binding Preview.BackupFilePath}" Style="{StaticResource CopyTextStyle}" ToolTip="Click to copy"/>
+                        </HeaderedContentControl>
+                        <WrapPanel>
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Created" Width="140">
+                                <TextBlock Text="{Binding Preview.BackupCreatedAt, Converter={local:LocalTimeConverter}}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Size (bytes)" Width="120">
+                                <TextBlock Text="{Binding Preview.BackupSizeBytes, StringFormat='{}{0:N0}'}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Tables" Width="80">
+                                <TextBlock Text="{Binding Preview.DetectedTablesCount}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Users" Width="80">
+                                <TextBlock Text="{Binding Preview.DetectedUserCount}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Copies" Width="80">
+                                <TextBlock Text="{Binding Preview.DetectedBookCopyCount}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Loans" Width="80">
+                                <TextBlock Text="{Binding Preview.DetectedIssueRecordCount}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
+                        </WrapPanel>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Checksum (SHA 256)">
+                            <TextBlock Text="{Binding Preview.ChecksumSha256}" Style="{StaticResource CopyTextStyle}" ToolTip="Click to copy"/>
+                        </HeaderedContentControl>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardStyle}" Visibility="{Binding IsRestoreStaged, Converter={local:BooleanToVisibilityConverter}, ConverterParameter=Inverse}">
+                    <StackPanel>
+                        <TextBlock Text="Restore" Style="{StaticResource CardTitleStyle}"/>
+                        <TextBlock Text="Everything that was recorded after this backup is replaced." Style="{StaticResource ValidationMessageStyle}" Margin="0,0,0,10"/>
+                        <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Reason" Margin="0,0,0,12">
+                            <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}"/>
+                        </HeaderedContentControl>
+                        <CheckBox Content="Make a safety copy of the current database" IsChecked="{Binding CreateSafetyBackup}" Margin="0,0,0,8"/>
+                        <CheckBox Content="Verify before the restore" IsChecked="{Binding VerifyBeforeRestore}" Margin="0,0,0,8"/>
+                        <CheckBox Content="Verify after the restore" IsChecked="{Binding VerifyAfterRestore}" Margin="0,0,0,12"/>
+                        <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Type RESTORE to confirm" Width="240" HorizontalAlignment="Left" Margin="0,0,0,12">
+                            <TextBox Text="{Binding ConfirmationText, UpdateSourceTrigger=PropertyChanged}"/>
+                        </HeaderedContentControl>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource SubtlePanelStyle}" Visibility="{Binding IsRestoreStaged, Converter={local:BooleanToVisibilityConverter}}">
+                    <TextBlock Text="Close the application and start it again to finish the restore." FontWeight="SemiBold" TextWrapping="Wrap"/>
+                </Border>
             </StackPanel>
-        </Border>
-    </ScrollViewer>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MessagesTemplate}" Focusable="False"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Prepare Restore" Command="{Binding RestoreCommand}" Style="{StaticResource DangerButton}" ToolTip="Works after a good check, a reason and the typed confirmation." Margin="0,0,8,0"/>
+                <Button Content="Close" Command="{Binding CloseCommand}" Margin="0" IsCancel="True"/>
+            </StackPanel>
+        </StackPanel>
+    </Grid>
 </Window>

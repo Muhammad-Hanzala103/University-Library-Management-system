@@ -1,509 +1,443 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
 using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Desktop.Services;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
-    public partial class IssueMaterialViewModel : ObservableObject
+    public sealed class MaterialCard(BookCopy copy, string? blockReason)
+    {
+        public BookCopy Copy { get; } = copy;
+        public string? BlockReason { get; } = blockReason;
+        public string AccessionNumber => Copy.AccessionNumber;
+        public string Title => Copy.BookMaster.Title;
+        public string Authors { get; } = string.Join(", ", copy.BookMaster.BookAuthors.Select(item => item.Author?.Name).Where(name => name != null));
+        public string MaterialType => Copy.BookMaster.MaterialType.ToString();
+        public string Publisher => Copy.BookMaster.Publisher?.Name ?? "Not recorded";
+        public string Edition => string.IsNullOrWhiteSpace(Copy.BookMaster.Edition) ? "Not recorded" : Copy.BookMaster.Edition;
+        public string Location { get; } = string.Join(", ", new[] { copy.RackNumber, copy.ShelfNumber }.Where(text => !string.IsNullOrWhiteSpace(text)));
+        public string Status => Copy.AvailabilityStatus == BookStatus.Available ? "Available" : Copy.AvailabilityStatus.ToString();
+        public bool CanIssue => BlockReason == null;
+    }
+
+    public partial class IssueMaterialViewModel : PageViewModel, INavigationTarget
     {
         private readonly ICirculationService _circulationService;
         private readonly IConsumerService _consumerService;
         private readonly IAuthenticationService _authService;
+        private readonly INavigationService _navigationService;
+        private readonly IRecordDetailsService _recordService;
+        private readonly IUserPromptService _promptService;
+        private bool _isApplyingMember;
+        private int _pendingLimit;
+        private decimal _pendingFines;
+        private string _memberMessage = string.Empty;
+        private IReadOnlyList<SlipLine>? _lastSlip;
 
+        public IReadOnlyList<MemberCategory> Categories => MemberCategory.All;
+        public ObservableCollection<MemberCard> Suggestions { get; } = [];
+        public ObservableCollection<MaterialCard> Cart { get; } = [];
+        public ObservableCollection<MemberLoanRow> ActiveIssues { get; } = [];
+
+        [ObservableProperty] private MemberCategory _selectedCategory = MemberCategory.All[0];
+        [ObservableProperty] private string _memberSearch = string.Empty;
+        [ObservableProperty] private string _memberNumber = string.Empty;
         [ObservableProperty] private string _accessionNumber = string.Empty;
-        [ObservableProperty] private string _memberIdentifier = string.Empty;
-        [ObservableProperty] private MemberType _selectedMemberType = MemberType.Student;
-
         [ObservableProperty] private bool _showSuggestions;
-        public ObservableCollection<Student> StudentSuggestions { get; } = new();
-        [ObservableProperty] private Student? _selectedStudentSuggestion;
-        public ObservableCollection<IssueRecord> ActiveIssues { get; } = new();
+        [ObservableProperty] private MemberCard? _selectedSuggestion;
 
-        // Advanced checkout cart
-        public ObservableCollection<BookCopy> Cart { get; } = new();
-        [ObservableProperty] private bool _autoAddOnScan = true;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasMember))]
+        [NotifyPropertyChangedFor(nameof(CanReserve))]
+        private MemberCard? _member;
 
-        // Found flags
-        [ObservableProperty] private bool _isBookFound;
-        [ObservableProperty] private bool _isMemberFound;
-        [ObservableProperty] private bool _isEligible;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasMaterial))]
+        [NotifyPropertyChangedFor(nameof(CanReserve))]
+        private MaterialCard? _material;
 
-        // Details Cards
-        [ObservableProperty] private BookCopy? _loadedCopy;
-        [ObservableProperty] private string _bookTitle = "No Book Loaded";
-        [ObservableProperty] private string _bookAuthorDisplay = string.Empty;
-        [ObservableProperty] private string _bookStatusDisplay = string.Empty;
+        [ObservableProperty] private string _loanSummary = string.Empty;
+        [ObservableProperty] private string _fineSummary = string.Empty;
+        [ObservableProperty] private string _dueDate = string.Empty;
 
-        [ObservableProperty] private string _memberName = "No Member Loaded";
-        [ObservableProperty] private string _memberDetailDisplay = string.Empty;
-        [ObservableProperty] private string _memberDepartment = string.Empty;
-        [ObservableProperty] private string _memberStatusDisplay = string.Empty;
-        [ObservableProperty] private string _memberPhotoPath = string.Empty;
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(IssueMaterialCommand))]
+        private bool _isEligible;
 
-        // Eligibility details
-        [ObservableProperty] private int _currentIssuedCount;
-        [ObservableProperty] private int _maxAllowedLimit;
-        [ObservableProperty] private decimal _pendingFinesTotal;
-        [ObservableProperty] private bool _hasActiveOverdue;
-        [ObservableProperty] private string _eligibilityMessage = string.Empty;
+        [ObservableProperty] private string _eligibilityMessage = "Select a member and scan the material.";
 
-        [ObservableProperty] private string _statusMessage = string.Empty;
-        [ObservableProperty] private bool _isBusy;
+        public bool HasMember => Member != null;
+        public bool HasMaterial => Material != null;
+        public bool HasCart => Cart.Count > 0;
+        public bool HasActiveIssues => ActiveIssues.Count > 0;
+        public string CartSummary => Cart.Count == 1 ? "1 item" : $"{Cart.Count} items";
+        public bool CanPrintSlip => _lastSlip != null || HasActiveIssues;
+        public bool CanReserve => Material != null && _navigationService.CanNavigateTo(ViewNames.Reservations);
 
-        private int? _foundMemberId;
-
-        public IssueMaterialViewModel(ICirculationService circulationService, IConsumerService consumerService, IAuthenticationService authService)
+        public IssueMaterialViewModel(
+            ICirculationService circulationService,
+            IConsumerService consumerService,
+            IAuthenticationService authService,
+            INavigationService navigationService,
+            IRecordDetailsService recordService,
+            IUserPromptService promptService)
         {
             _circulationService = circulationService ?? throw new ArgumentNullException(nameof(circulationService));
             _consumerService = consumerService ?? throw new ArgumentNullException(nameof(consumerService));
             _authService = authService ?? throw new ArgumentNullException(nameof(authService));
+            _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
+            _recordService = recordService ?? throw new ArgumentNullException(nameof(recordService));
+            _promptService = promptService ?? throw new ArgumentNullException(nameof(promptService));
+            Cart.CollectionChanged += (_, _) =>
+            {
+                OnPropertyChanged(nameof(HasCart));
+                OnPropertyChanged(nameof(CartSummary));
+            };
         }
 
-        [RelayCommand]
-        private async Task ValidateDetailsAsync()
-        {
-            StatusMessage = string.Empty;
-            IsBookFound = false;
-            IsEligible = false;
+        public Task OnNavigatedToAsync(object? parameter) => RunAsync(async () =>
+            DueDate = DateTime.Today.AddDays(await _circulationService.GetIssueDaysAsync()).ToString("dd-MMM-yyyy"),
+            "The loan period could not be read.");
 
-            if (string.IsNullOrWhiteSpace(AccessionNumber) && string.IsNullOrWhiteSpace(MemberIdentifier))
+        // ==========================================
+        // MEMBER
+        // ==========================================
+        partial void OnSelectedCategoryChanged(MemberCategory value)
+        {
+            if (!_isApplyingMember)
             {
-                StatusMessage = "Please scan or enter details first.";
+                // A number belongs to one category only, so an earlier member must never stay selected.
+                MemberSearch = MemberNumber = string.Empty;
+                ForgetMember();
+            }
+        }
+
+        partial void OnMemberNumberChanged(string value)
+        {
+            if (!_isApplyingMember && Member != null)
+            {
+                ForgetMember();
+            }
+        }
+
+        partial void OnMemberSearchChanged(string value)
+        {
+            if (_isApplyingMember)
+            {
                 return;
             }
 
-            IsBusy = true;
-            try
+            ShowSuggestions = false;
+            if (value.Trim().Length >= 2)
             {
-                // 1. Search Member (if specified and not loaded or changing)
-                if (!string.IsNullOrWhiteSpace(MemberIdentifier))
-                {
-                    var memberObj = await _circulationService.GetMemberDetailsAsync(MemberIdentifier.Trim(), SelectedMemberType);
-                    if (memberObj != null)
-                    {
-                        IsMemberFound = true;
-                        if (SelectedMemberType == MemberType.Student && memberObj is Student student)
-                        {
-                            _foundMemberId = student.Id;
-                            MemberName = student.Name;
-                            MemberDetailDisplay = $"{student.Program} - Batch {student.Batch}";
-                            MemberDepartment = student.Department;
-                            MemberStatusDisplay = student.ActiveStatus ? "Active" : "Inactive";
-                            MemberPhotoPath = student.PhotoPath ?? string.Empty;
-                        }
-                        else if (SelectedMemberType == MemberType.FacultyStaff && memberObj is FacultyStaff fs)
-                        {
-                            _foundMemberId = fs.Id;
-                            MemberName = fs.Name;
-                            MemberDetailDisplay = $"{fs.Designation} ({fs.FacultyType})";
-                            MemberDepartment = fs.Department;
-                            MemberStatusDisplay = fs.ActiveStatus ? "Active" : "Inactive";
-                            MemberPhotoPath = string.Empty;
-                        }
-
-                        // Load Active Issues & Core Eligibility for the member
-                        if (_foundMemberId.HasValue)
-                        {
-                            var issues = await _circulationService.GetActiveIssuesByMemberAsync(_foundMemberId.Value, SelectedMemberType);
-                            ActiveIssues.Clear();
-                            foreach (var issue in issues)
-                            {
-                                ActiveIssues.Add(issue);
-                            }
-
-                            var eligibilityResult = await _circulationService.CheckMemberEligibilityAsync(_foundMemberId.Value, SelectedMemberType);
-                            CurrentIssuedCount = eligibilityResult.CurrentIssuedCount;
-                            MaxAllowedLimit = eligibilityResult.MaxAllowedLimit;
-                            PendingFinesTotal = eligibilityResult.PendingFinesTotal;
-                            HasActiveOverdue = eligibilityResult.HasActiveOverdue;
-                        }
-                    }
-                    else
-                    {
-                        MemberName = "Member record not found.";
-                        MemberDetailDisplay = string.Empty;
-                        MemberDepartment = string.Empty;
-                        MemberStatusDisplay = "Inactive";
-                        MemberPhotoPath = string.Empty;
-                        IsMemberFound = false;
-                        _foundMemberId = null;
-                        ActiveIssues.Clear();
-                    }
-                }
-
-                // 2. Search Book Copy (if specified)
-                if (!string.IsNullOrWhiteSpace(AccessionNumber))
-                {
-                    var copy = await _circulationService.GetCopyDetailsForCirculationAsync(AccessionNumber.Trim());
-                    if (copy != null)
-                    {
-                        LoadedCopy = copy;
-                        BookTitle = copy.BookMaster.Title;
-                        BookAuthorDisplay = copy.BookMaster.Subject ?? "General Subject";
-                        BookStatusDisplay = copy.AvailabilityStatus.ToString();
-                        IsBookFound = true;
-
-                        if (AutoAddOnScan)
-                        {
-                            if (Cart.Any(c => c.AccessionNumber == copy.AccessionNumber))
-                            {
-                                StatusMessage = $"Book copy '{copy.AccessionNumber}' is already in the cart.";
-                            }
-                            else if (copy.AvailabilityStatus != BookStatus.Available)
-                            {
-                                StatusMessage = $"Book copy '{copy.AccessionNumber}' is not available (Status: {copy.AvailabilityStatus}).";
-                            }
-                            else
-                            {
-                                Cart.Add(copy);
-                                StatusMessage = $"Added '{copy.BookMaster.Title}' to checkout cart.";
-                                AccessionNumber = string.Empty;
-                                LoadedCopy = null;
-                                IsBookFound = false;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        BookTitle = "Material not found in catalog.";
-                        BookAuthorDisplay = string.Empty;
-                        BookStatusDisplay = "Unavailable";
-                        LoadedCopy = null;
-                    }
-                }
-
-                RecalculateEligibility();
+                _ = RunDelayedAsync(LoadSuggestionsAsync, "The member search failed.");
             }
-            catch (Exception ex)
+        }
+
+        private async Task LoadSuggestionsAsync()
+        {
+            var matches = await MemberCard.SearchAsync(_consumerService, SelectedCategory.Type, MemberSearch);
+            Suggestions.Clear();
+            foreach (var match in matches)
             {
-                StatusMessage = $"Validation failed: {ex.Message}";
+                Suggestions.Add(match);
             }
-            finally
+
+            ShowSuggestions = Suggestions.Count > 0;
+            ErrorMessage = Suggestions.Count == 0 ? $"No member matches {MemberSearch.Trim()}." : string.Empty;
+        }
+
+        partial void OnSelectedSuggestionChanged(MemberCard? value)
+        {
+            if (value != null)
             {
-                IsBusy = false;
+                ShowSuggestions = false;
+                _ = RunAsync(() => ShowMemberAsync(value), "The member could not be checked.");
             }
         }
 
         [RelayCommand]
-        private void AddToCart()
+        private Task ValidateEligibilityAsync() => RunAsync(async () =>
         {
-            if (LoadedCopy == null)
+            var number = MemberNumber.Trim();
+            if (number.Length == 0)
             {
-                StatusMessage = "No book copy loaded to add to cart.";
+                ErrorMessage = $"Enter the {(SelectedCategory.Type == MemberType.Student ? "registration" : "personnel")} number or pick a member from the search.";
                 return;
             }
 
-            if (Cart.Any(c => c.AccessionNumber == LoadedCopy.AccessionNumber))
+            var member = MemberCard.From(await _circulationService.GetMemberDetailsAsync(number, SelectedCategory.Type));
+            if (member == null)
             {
-                StatusMessage = $"Book copy '{LoadedCopy.AccessionNumber}' is already in the cart.";
+                ForgetMember();
+                ErrorMessage = $"No {SelectedCategory.Name.ToLowerInvariant()} member has the number {number}.";
                 return;
             }
 
-            if (LoadedCopy.AvailabilityStatus != BookStatus.Available)
+            await ShowMemberAsync(member);
+        }, "The member could not be checked.");
+
+        private async Task ShowMemberAsync(MemberCard member)
+        {
+            _isApplyingMember = true;
+            MemberSearch = member.Name;
+            MemberNumber = member.Number;
+            _isApplyingMember = false;
+            Member = member;
+            await RefreshMemberAsync();
+            if (Material is { } material)
             {
-                StatusMessage = $"Book copy '{LoadedCopy.AccessionNumber}' is not available.";
-                return;
+                // A held copy may be reserved for exactly this member.
+                await ShowMaterialAsync(material.Copy, addToCart: false);
+            }
+        }
+
+        private async Task RefreshMemberAsync()
+        {
+            var member = Member!;
+            var result = await _circulationService.CheckMemberEligibilityAsync(member.Id, member.Type);
+            _pendingLimit = Math.Max(0, result.MaxAllowedLimit - result.CurrentIssuedCount);
+            _pendingFines = result.PendingFinesTotal;
+            _memberMessage = result.EligibilityMessage == "Eligible" ? string.Empty : result.EligibilityMessage;
+            LoanSummary = $"{result.CurrentIssuedCount} of {result.MaxAllowedLimit}";
+            FineSummary = $"Rs. {_pendingFines:N0}";
+
+            ActiveIssues.Clear();
+            foreach (var issue in await _circulationService.GetActiveIssuesByMemberAsync(member.Id, member.Type))
+            {
+                ActiveIssues.Add(new MemberLoanRow(issue));
             }
 
-            Cart.Add(LoadedCopy);
-            StatusMessage = $"Added '{LoadedCopy.BookMaster.Title}' to cart.";
-            
-            AccessionNumber = string.Empty;
-            LoadedCopy = null;
-            IsBookFound = false;
+            IssuesChanged();
+            UpdateEligibility();
+        }
 
-            RecalculateEligibility();
+        private void ForgetMember()
+        {
+            Member = null;
+            SelectedSuggestion = null;
+            Suggestions.Clear();
+            ShowSuggestions = false;
+            ActiveIssues.Clear();
+            LoanSummary = FineSummary = _memberMessage = string.Empty;
+            IssuesChanged();
+            UpdateEligibility();
         }
 
         [RelayCommand]
-        private void RemoveFromCart(BookCopy copy)
+        private void OpenProfile()
         {
-            if (copy == null) return;
-            Cart.Remove(copy);
-            StatusMessage = $"Removed '{copy.BookMaster.Title}' from cart.";
-            RecalculateEligibility();
+            if (Member != null)
+            {
+                _recordService.OpenMemberProfile(Member.Id, Member.Type);
+            }
         }
 
+        // ==========================================
+        // MATERIAL
+        // ==========================================
         [RelayCommand]
-        private void ClearCart()
+        private Task LookupMaterialAsync() => RunAsync(async () =>
         {
-            Cart.Clear();
-            StatusMessage = "Cart cleared.";
-            RecalculateEligibility();
-        }
+            var number = AccessionNumber.Trim();
+            if (number.Length == 0)
+            {
+                ErrorMessage = "Enter or scan the accession number.";
+                return;
+            }
 
-        private void RecalculateEligibility()
+            var copy = await _circulationService.GetCopyDetailsForCirculationAsync(number);
+            if (copy == null)
+            {
+                Material = null;
+                ErrorMessage = $"No material has the accession number {number}.";
+                return;
+            }
+
+            await ShowMaterialAsync(copy, addToCart: true);
+        }, "The material could not be checked.");
+
+        private async Task ShowMaterialAsync(BookCopy copy, bool addToCart)
         {
-            if (!IsMemberFound || !_foundMemberId.HasValue)
+            var reason = await _circulationService.GetCopyBlockReasonAsync(copy, Member?.Id, SelectedCategory.Type);
+            Material = new MaterialCard(copy, reason);
+            if (reason != null)
             {
-                IsEligible = false;
-                EligibilityMessage = "Validate member registration first.";
-                return;
+                // The material card shows the reason.
+                Cart.Remove(Cart.FirstOrDefault(item => item.Copy.Id == copy.Id)!);
             }
-
-            var remainingLimit = MaxAllowedLimit - CurrentIssuedCount;
-            if (Cart.Count == 0)
+            else if (Cart.Any(item => item.Copy.Id == copy.Id))
             {
-                IsEligible = false;
-                EligibilityMessage = "Add books to the cart to checkout.";
-                return;
-            }
-
-            if (Cart.Count > remainingLimit)
-            {
-                IsEligible = false;
-                EligibilityMessage = $"Limit exceeded: Member can borrow {remainingLimit} more books, but cart has {Cart.Count} items.";
-                return;
-            }
-
-            if (HasActiveOverdue)
-            {
-                IsEligible = false;
-                EligibilityMessage = "Blocked: Member has active overdue books.";
-                return;
-            }
-
-            if (PendingFinesTotal > 0)
-            {
-                IsEligible = false;
-                EligibilityMessage = $"Blocked: Member has Rs. {PendingFinesTotal:N0} outstanding fines.";
-                return;
-            }
-
-            IsEligible = true;
-            EligibilityMessage = $"Eligible. Ready to checkout {Cart.Count} item(s).";
-        }
-
-        [RelayCommand]
-        private async Task ConfirmIssueAsync()
-        {
-            if (!IsEligible || !_foundMemberId.HasValue || Cart.Count == 0)
-            {
-                StatusMessage = "Cannot issue material. Validation checks failed.";
-                return;
-            }
-
-            IsBusy = true;
-            try
-            {
-                var userId = _authService.CurrentUser?.Id ?? 1;
-                var succeededCount = 0;
-                var failedCount = 0;
-                var errorMessages = new System.Collections.Generic.List<string>();
-                var receiptBuilder = new System.Text.StringBuilder();
-
-                receiptBuilder.AppendLine("========================================");
-                receiptBuilder.AppendLine("       ILM-O-KUTUB LIBRARY SYSTEM       ");
-                receiptBuilder.AppendLine("             CHECKOUT SLIP              ");
-                receiptBuilder.AppendLine("========================================");
-                receiptBuilder.AppendLine($"Date: {DateTime.Now:dd-MMM-yyyy HH:mm:ss}");
-                receiptBuilder.AppendLine($"Member: {MemberName}");
-                receiptBuilder.AppendLine($"ID: {MemberIdentifier}");
-                receiptBuilder.AppendLine($"Category: {SelectedMemberType}");
-                receiptBuilder.AppendLine("----------------------------------------");
-                receiptBuilder.AppendLine("Issued Materials:");
-
-                var copiesToIssue = Cart.ToList();
-
-                foreach (var copy in copiesToIssue)
+                if (addToCart)
                 {
-                    try
-                    {
-                        var record = await _circulationService.IssueBookAsync(
-                            copy.AccessionNumber,
-                            _foundMemberId.Value,
-                            SelectedMemberType,
-                            userId
-                        );
-                        succeededCount++;
-                        receiptBuilder.AppendLine($"- {copy.BookMaster.Title}");
-                        receiptBuilder.AppendLine($"  Acc No: {copy.AccessionNumber}  Due: {record.ExpectedReturnDate:dd-MMM-yyyy}");
-                    }
-                    catch (Exception ex)
-                    {
-                        failedCount++;
-                        errorMessages.Add($"{copy.AccessionNumber}: {ex.Message}");
-                    }
+                    StatusMessage = $"{copy.AccessionNumber} is already in this checkout.";
                 }
-
-                receiptBuilder.AppendLine("----------------------------------------");
-                receiptBuilder.AppendLine($"Total Issued: {succeededCount}");
-                if (failedCount > 0)
-                {
-                    receiptBuilder.AppendLine($"Failed: {failedCount}");
-                }
-                receiptBuilder.AppendLine("========================================");
-                receiptBuilder.AppendLine("Please return books on or before due date.");
-                receiptBuilder.AppendLine("     Thank you for using our library!   ");
-                receiptBuilder.AppendLine("========================================");
-
-                if (failedCount == 0)
-                {
-                    StatusMessage = $"Successfully checked out {succeededCount} book(s)!\n\nReceipt:\n{receiptBuilder}";
-                }
-                else
-                {
-                    StatusMessage = $"Checkout completed with errors. Succeeded: {succeededCount}, Failed: {failedCount}.\nErrors:\n{string.Join("\n", errorMessages)}\n\nReceipt:\n{receiptBuilder}";
-                }
-
-                Cart.Clear();
+            }
+            else if (addToCart || Cart.Count == 0)
+            {
+                Cart.Add(Material);
+                StatusMessage = $"{copy.BookMaster.Title} was added to this checkout.";
                 AccessionNumber = string.Empty;
-                IsEligible = false;
-                IsBookFound = false;
-                LoadedCopy = null;
-                BookTitle = "No Book Loaded";
-                BookAuthorDisplay = string.Empty;
-                BookStatusDisplay = string.Empty;
+            }
 
-                if (_foundMemberId.HasValue)
-                {
-                    var issues = await _circulationService.GetActiveIssuesByMemberAsync(_foundMemberId.Value, SelectedMemberType);
-                    ActiveIssues.Clear();
-                    foreach (var issue in issues)
-                    {
-                        ActiveIssues.Add(issue);
-                    }
-                }
-            }
-            catch (Exception ex)
+            UpdateEligibility();
+        }
+
+        [RelayCommand]
+        private void RemoveFromCart(MaterialCard? item)
+        {
+            if (item != null && Cart.Remove(item))
             {
-                StatusMessage = $"Failed to issue materials: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
+                UpdateEligibility();
             }
         }
+
+        // ==========================================
+        // CHECKOUT
+        // ==========================================
+        private void UpdateEligibility()
+        {
+            EligibilityMessage = Member == null
+                ? "Select a member first."
+                : _memberMessage.Length > 0
+                    ? _memberMessage
+                    : Cart.Count == 0
+                        ? "The member may borrow. Scan the material."
+                        : Cart.Count > _pendingLimit
+                            ? $"The member may borrow {_pendingLimit} more item(s), but {Cart.Count} are selected."
+                            : $"Ready to issue {CartSummary}.";
+            IsEligible = Member != null && _memberMessage.Length == 0 && Cart.Count > 0 && Cart.Count <= _pendingLimit;
+        }
+
+        [RelayCommand(CanExecute = nameof(IsEligible))]
+        private Task IssueMaterialAsync() => RunAsync(async () =>
+        {
+            var member = Member!;
+            var userId = _authService.RequireUserId();
+            var issued = new List<IssueRecord>();
+            var failures = new List<string>();
+            foreach (var item in Cart.ToList())
+            {
+                try
+                {
+                    issued.Add(await _circulationService.IssueBookAsync(item.AccessionNumber, member.Id, member.Type, userId));
+                    Cart.Remove(item);
+                }
+                catch (Exception ex)
+                {
+                    failures.Add($"{item.AccessionNumber}: {ex.Message}");
+                }
+            }
+
+            if (issued.Count > 0)
+            {
+                _lastSlip = CreateSlip(member, issued);
+                Material = null;
+            }
+
+            await RefreshMemberAsync();
+            StatusMessage = issued.Count switch
+            {
+                0 => string.Empty,
+                1 => $"{issued[0].AccessionNumber} was issued to {member.Name}. Issue number {issued[0].IssueNumber}, due {issued[0].ExpectedReturnDate.ToLocalTime():dd-MMM-yyyy}.",
+                _ => $"{issued.Count} items were issued to {member.Name}."
+            };
+            ErrorMessage = failures.Count == 0 ? string.Empty : $"Not issued. {string.Join(" ", failures)}";
+        }, "The material was not issued.");
 
         [RelayCommand]
         private void ReserveInstead()
         {
-            if (!IsBookFound || LoadedCopy == null)
+            if (Material == null)
             {
-                StatusMessage = "No book loaded to reserve.";
+                ErrorMessage = "Look up the material that should be reserved first.";
                 return;
             }
-            StatusMessage = $"Navigation to Reservation module with book '{LoadedCopy.BookMaster.Title}' is triggered.";
+
+            _navigationService.NavigateTo(
+                ViewNames.Reservations,
+                new ReservationRequest(Material.Copy.BookMasterId, Material.AccessionNumber, Member));
         }
 
         [RelayCommand]
         private void PrintSlip()
         {
-            if (ActiveIssues.Count == 0)
+            if (_lastSlip != null)
             {
-                StatusMessage = "No active checkout records to print.";
-                return;
+                _promptService.ShowSlip("Issue Slip", _lastSlip);
             }
-
-            var receiptBuilder = new System.Text.StringBuilder();
-            receiptBuilder.AppendLine("========================================");
-            receiptBuilder.AppendLine("       ILM-O-KUTUB LIBRARY SYSTEM       ");
-            receiptBuilder.AppendLine("          ACTIVE ISSUES RECEIPT         ");
-            receiptBuilder.AppendLine("========================================");
-            receiptBuilder.AppendLine($"Date: {DateTime.Now:dd-MMM-yyyy HH:mm:ss}");
-            receiptBuilder.AppendLine($"Member: {MemberName}");
-            receiptBuilder.AppendLine($"ID: {MemberIdentifier}");
-            receiptBuilder.AppendLine("----------------------------------------");
-            receiptBuilder.AppendLine("Current Active Issues:");
-            foreach (var issue in ActiveIssues)
+            else if (Member != null && ActiveIssues.Count > 0)
             {
-                receiptBuilder.AppendLine($"- Acc No: {issue.AccessionNumber}");
-                receiptBuilder.AppendLine($"  Issued: {issue.IssueDate:dd-MMM-yyyy}  Due: {issue.ExpectedReturnDate:dd-MMM-yyyy}");
+                _promptService.ShowSlip("Current Loans", CreateLoanSlip(Member));
             }
-            receiptBuilder.AppendLine("========================================");
-
-            StatusMessage = receiptBuilder.ToString();
+            else
+            {
+                ErrorMessage = "There is nothing to print yet. Issue material or select a member with loans.";
+            }
         }
 
         [RelayCommand]
-        private void ClearAll()
+        private void ClearForm()
         {
+            _isApplyingMember = true;
+            MemberSearch = MemberNumber = AccessionNumber = string.Empty;
+            _isApplyingMember = false;
+            _lastSlip = null;
+            Material = null;
             Cart.Clear();
-            AccessionNumber = string.Empty;
-            MemberIdentifier = string.Empty;
-            SelectedMemberType = MemberType.Student;
-
-            IsBookFound = false;
-            IsMemberFound = false;
-            IsEligible = false;
-            _foundMemberId = null;
-
-            LoadedCopy = null;
-            BookTitle = "No Book Loaded";
-            BookAuthorDisplay = string.Empty;
-            BookStatusDisplay = string.Empty;
-
-            MemberName = "No Member Loaded";
-            MemberDetailDisplay = string.Empty;
-            MemberDepartment = string.Empty;
-            MemberStatusDisplay = string.Empty;
-            MemberPhotoPath = string.Empty;
-
-            EligibilityMessage = string.Empty;
-            StatusMessage = string.Empty;
-            ActiveIssues.Clear();
+            ForgetMember();
+            StatusMessage = ErrorMessage = string.Empty;
         }
 
-        partial void OnSelectedStudentSuggestionChanged(Student? value)
+        private void IssuesChanged()
         {
-            if (value != null)
-            {
-                MemberIdentifier = value.RegistrationNumber;
-                _foundMemberId = value.Id;
-                MemberName = value.Name;
-                MemberDetailDisplay = $"{value.Program} - Batch {value.Batch}";
-                MemberDepartment = value.Department;
-                MemberStatusDisplay = value.ActiveStatus ? "Active" : "Inactive";
-                MemberPhotoPath = value.PhotoPath ?? string.Empty;
-                IsMemberFound = true;
-                ShowSuggestions = false;
-                _ = ValidateDetailsAsync();
-            }
+            OnPropertyChanged(nameof(HasActiveIssues));
+            OnPropertyChanged(nameof(CanPrintSlip));
         }
 
-        partial void OnMemberIdentifierChanged(string value)
+        private List<SlipLine> CreateSlip(MemberCard member, IReadOnlyList<IssueRecord> issued)
         {
-            if (SelectedStudentSuggestion != null && SelectedStudentSuggestion.RegistrationNumber == value)
+            var lines = MemberLines(member);
+            foreach (var record in issued)
             {
-                return;
+                lines.Add(SlipLine.Heading(record.BookCopy.BookMaster.Title));
+                lines.Add(new SlipLine("Issue number", record.IssueNumber));
+                lines.Add(new SlipLine("Accession number", record.AccessionNumber));
+                lines.Add(new SlipLine("Issue date", record.IssueDate.ToLocalTime().ToString("dd-MMM-yyyy")));
+                lines.Add(new SlipLine("Due date", record.ExpectedReturnDate.ToLocalTime().ToString("dd-MMM-yyyy")));
             }
-            if (SelectedMemberType == MemberType.Student && !string.IsNullOrWhiteSpace(value))
-            {
-                var trimmed = value.Trim().ToLowerInvariant();
-                if (trimmed.Length >= 2)
-                {
-                    _ = LoadSuggestionsAsync(trimmed);
-                    return;
-                }
-            }
-            ShowSuggestions = false;
+
+            lines.Add(new SlipLine("Fine per day", $"Rs. {issued[0].FinePerDay:N0} after the due date"));
+            lines.Add(new SlipLine("Issued by", _authService.CurrentUser?.FullName ?? string.Empty));
+            return lines;
         }
 
-        private async Task LoadSuggestionsAsync(string query)
+        private List<SlipLine> CreateLoanSlip(MemberCard member)
         {
-            try
+            var lines = MemberLines(member);
+            foreach (var issue in ActiveIssues)
             {
-                var matches = await _consumerService.SearchStudentsAsync(query, null, null, null, null, null);
-                var list = matches.Take(10).ToList();
-                
-                StudentSuggestions.Clear();
-                foreach (var s in list)
-                {
-                    StudentSuggestions.Add(s);
-                }
-                ShowSuggestions = StudentSuggestions.Count > 0;
+                lines.Add(SlipLine.Heading(issue.Title));
+                lines.Add(new SlipLine("Issue number", issue.IssueNumber));
+                lines.Add(new SlipLine("Accession number", issue.AccessionNumber));
+                lines.Add(new SlipLine("Due date", $"{issue.DueOn:dd-MMM-yyyy} ({issue.State})"));
             }
-            catch
-            {
-                ShowSuggestions = false;
-            }
+
+            return lines;
         }
+
+        private static List<SlipLine> MemberLines(MemberCard member) =>
+        [
+            new("Member", member.Name),
+            new("Member number", member.Number),
+            new("Department", member.Department)
+        ];
     }
 }

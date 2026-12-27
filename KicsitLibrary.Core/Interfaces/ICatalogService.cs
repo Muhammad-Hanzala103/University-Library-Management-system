@@ -62,6 +62,7 @@ namespace KicsitLibrary.Core.Interfaces
             string? isbn,
             string? accessionNumber);
         
+        Task<KicsitLibrary.Core.Models.CatalogPage> SearchCatalogAsync(KicsitLibrary.Core.Models.CatalogSearch search);
         Task<BookMaster?> GetBookByIdAsync(int id);
         Task AddBookAsync(BookMaster book, List<int> authorIds);
         Task UpdateBookAsync(BookMaster book, List<int> authorIds);

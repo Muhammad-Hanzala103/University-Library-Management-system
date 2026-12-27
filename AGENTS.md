@@ -24,15 +24,16 @@ This document outlines the strict guidelines and patterns that any AI coding age
 
 ## 3. UI Styling & Theme Constraints
 - **Ilm-o-Kutub Management Theme**: Use colors defined in [Colors.xaml](file:///c:/Project/University-Library-Management-system/KicsitLibrary.Desktop/Themes/Colors.xaml) via static resources:
-  - Sidebar: `#1F2937` (`PrimaryBrush`)
-  - Sidebar selected: `#374151` (`SecondaryBrush`)
-  - Primary action: `#2563EB` (`AccentBrush`)
-  - Primary hover: `#1D4ED8` (`AccentHoverBrush`)
-  - Operational accent: `#0F766E` (`OperationalAccentBrush`)
-  - Background: `#F5F7FA` (`BgBrush`)
+  - Sidebar: `#0F172A` (`DarkSurfaceBrush`)
+  - Sidebar selected: `#0F766E` (`PrimaryBrush`)
+  - Primary action: `#0F766E` (`PrimaryBrush`)
+  - Primary hover: `#115E59` (`PrimaryDarkBrush`)
+  - Accent: `#D97706` (`AccentBrush`), soft accent `#FBBF24` (`AccentSoftBrush`)
+  - Background: `#F8FAFC` (`BgBrush`)
   - Card: `#FFFFFF` (`CardBgBrush`)
-  - Border: `#D1D5DB` (`BorderBrush`)
-  - Semantic: Success (`#15803D`), Danger (`#B91C1C`), Warning (`#D97706`)
+  - Border: `#CBD5E1` (`BorderBrush`)
+  - Text: `#111827` (`TextDarkBrush`), secondary text `#475569` (`TextMutedBrush`)
+  - Semantic: Success (`#16A34A`), Danger (`#DC2626`), Warning (`#D97706`)
 - **Visual direction**: Keep the interface suitable for administrative office use. Do not add gradients, neon/purple palettes, glass effects, or chatbot-style presentation.
 - **Visible branding**: Use `ProductBrand.Name` in code-generated artifacts and **Ilm-o-Kutub System** in XAML. Keep the institution name separate.
 - **Hints**: Important new buttons should have short practical `ToolTip` text. Shared button styles honor the global session-level **Show Helpful Hints** setting.

@@ -1,1 +1,94 @@
-<Window x:Class="KicsitLibrary.Desktop.Views.InventoryItemFormWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="{Binding Title}" Width="520" Height="600" WindowStartupLocation="CenterOwner"><ScrollViewer><Border Style="{StaticResource CardStyle}" Margin="15"><StackPanel><TextBlock Text="{Binding Title}" FontSize="20" FontWeight="Bold"/><TextBlock Text="Item name"/><TextBox Text="{Binding ItemName}"/><TextBlock Text="Item type"/><ComboBox ItemsSource="{Binding ItemTypes}" SelectedItem="{Binding ItemType}"/><TextBlock Text="Total / Available / Damaged"/><WrapPanel><TextBox Width="100" Text="{Binding Quantity}"/><TextBox Width="100" Text="{Binding AvailableQuantity}" Margin="8,0"/><TextBox Width="100" Text="{Binding DamagedQuantity}"/></WrapPanel><TextBlock Text="Location"/><TextBox Text="{Binding Location}"/><TextBlock Text="Condition"/><TextBox Text="{Binding Condition}"/><TextBlock Text="Purchase date"/><DatePicker SelectedDate="{Binding PurchaseDate}"/><TextBlock Text="Purchase price"/><TextBox Text="{Binding PurchasePrice}"/><TextBlock Text="Supplier"/><TextBox Text="{Binding Supplier}"/><TextBlock Text="Remarks"/><TextBox Text="{Binding Remarks}" Height="60" AcceptsReturn="True"/><TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,8"/><WrapPanel><Button Content="Save" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/><Button Content="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource SecondaryButton}"/></WrapPanel></StackPanel></Border></ScrollViewer></Window>
+<Window x:Class="KicsitLibrary.Desktop.Views.InventoryItemFormWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:KicsitLibrary.Desktop"
+        xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers"
+        Title="{Binding WindowTitle}" Width="640" Height="620" MinWidth="520" MinHeight="460"
+        ResizeMode="CanResize" Style="{StaticResource AppWindowStyle}"
+        helpers:DialogBehavior.CloseWithViewModel="True">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="{Binding WindowTitle}" Style="{StaticResource TitleTextStyle}"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Item name">
+                        <TextBox Text="{Binding ItemName, UpdateSourceTrigger=PropertyChanged}" MaxLength="150"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Type">
+                        <ComboBox ItemsSource="{Binding ItemTypes}" SelectedItem="{Binding ItemType}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Converter={local:WordsConverter}}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </HeaderedContentControl>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Total quantity">
+                        <TextBox Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Available">
+                        <TextBox Text="{Binding AvailableQuantity, UpdateSourceTrigger=PropertyChanged}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="2" Style="{StaticResource RequiredFieldStyle}" Header="Damaged">
+                        <TextBox Text="{Binding DamagedQuantity, UpdateSourceTrigger=PropertyChanged}"/>
+                    </HeaderedContentControl>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Location">
+                        <TextBox Text="{Binding Location, UpdateSourceTrigger=PropertyChanged}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Condition">
+                        <TextBox Text="{Binding Condition, UpdateSourceTrigger=PropertyChanged}"/>
+                    </HeaderedContentControl>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Purchase date">
+                        <DatePicker SelectedDate="{Binding PurchaseDate}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Purchase price (Rs.)">
+                        <TextBox Text="{Binding PurchasePrice, UpdateSourceTrigger=PropertyChanged}"/>
+                    </HeaderedContentControl>
+                </Grid>
+                <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Supplier">
+                    <TextBox Text="{Binding Supplier, UpdateSourceTrigger=PropertyChanged}"/>
+                </HeaderedContentControl>
+                <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Remarks">
+                    <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="62"/>
+                </HeaderedContentControl>
+            </StackPanel>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+            <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ValidationMessageStyle}" Margin="0,0,0,8"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Save" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" IsDefault="True"/>
+                <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0" IsCancel="True"/>
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</Window>

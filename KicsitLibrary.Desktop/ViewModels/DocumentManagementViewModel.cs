@@ -1,29 +1,37 @@
 using System.Collections.ObjectModel;
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Enums;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
+using KicsitLibrary.Desktop.Helpers;
 using KicsitLibrary.Desktop.Services;
 using Microsoft.Win32;
 
 namespace KicsitLibrary.Desktop.ViewModels;
 
-public partial class DocumentManagementViewModel : ObservableObject
+public partial class DocumentManagementViewModel : PageViewModel, INavigationTarget
 {
     private readonly IDocumentService _documentService;
     private readonly IDocumentDialogService _dialogService;
+    private readonly IUserPromptService _promptService;
 
     public IReadOnlyList<string> DocumentTypeOptions { get; } =
-        ["All", .. Enum.GetNames<DocumentType>()];
+        ["All", .. Enum.GetNames<DocumentType>().Select(Labels.Split)];
 
     public IReadOnlyList<string> ActiveStatusOptions { get; } =
         ["All", "Active", "Inactive"];
 
     [ObservableProperty] private ObservableCollection<DocumentListItem> _documents = [];
+    [ObservableProperty] private string _resultSummary = string.Empty;
     [ObservableProperty] private ObservableCollection<DocumentTypeSummary> _summary = [];
-    [ObservableProperty] private DocumentListItem? _selectedDocument;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ViewDetailsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenDocumentCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CopyToCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RestoreSelectedCommand))]
+    private DocumentListItem? _selectedDocument;
     [ObservableProperty] private string _searchText = string.Empty;
     [ObservableProperty] private string _selectedDocumentType = "All";
     [ObservableProperty] private string _selectedActiveStatus = "All";
@@ -34,28 +42,34 @@ public partial class DocumentManagementViewModel : ObservableObject
     [ObservableProperty] private bool _missingFileOnly;
     [ObservableProperty] private string _relatedEntityType = string.Empty;
     [ObservableProperty] private string _relatedEntityIdText = string.Empty;
-    [ObservableProperty] private string _deleteReason = string.Empty;
-    [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private bool _isBusy;
 
     public DocumentManagementViewModel(
         IDocumentService documentService,
-        IDocumentDialogService dialogService)
+        IDocumentDialogService dialogService,
+        IUserPromptService promptService)
     {
         _documentService = documentService;
         _dialogService = dialogService;
+        _promptService = promptService;
     }
 
+    public Task OnNavigatedToAsync(object? parameter) => RefreshAsync();
+
+    private bool HasActiveSelection() => SelectedDocument is { ActiveStatus: not "Inactive" };
+    private bool HasInactiveSelection() => SelectedDocument is { ActiveStatus: "Inactive" };
+    private bool HasSelection() => SelectedDocument != null;
+
     [RelayCommand]
-    public async Task RefreshAsync()
+    public Task RefreshAsync() => RunAsync(LoadAsync, "The documents could not be loaded.");
+
+    private async Task LoadAsync()
     {
-        IsBusy = true;
-        try
-        {
-            var filter = new DocumentFilter
+        var selectedId = SelectedDocument?.DocumentUploadId;
+        Documents = new ObservableCollection<DocumentListItem>(
+            await _documentService.GetDocumentsAsync(new DocumentFilter
             {
                 SearchText = SearchText,
-                DocumentType = SelectedDocumentType == "All" ? string.Empty : SelectedDocumentType,
+                DocumentType = SelectedDocumentType == "All" ? string.Empty : SelectedDocumentType.Replace(" ", string.Empty),
                 ActiveStatus = SelectedActiveStatus == "All" ? string.Empty : SelectedActiveStatus,
                 UploadedBy = UploadedBy,
                 FromDate = FromDate,
@@ -64,21 +78,11 @@ public partial class DocumentManagementViewModel : ObservableObject
                 MissingFileOnly = MissingFileOnly,
                 RelatedEntityType = RelatedEntityType,
                 RelatedEntityId = int.TryParse(RelatedEntityIdText, out var id) ? id : null
-            };
-            Documents = new ObservableCollection<DocumentListItem>(
-                await _documentService.GetDocumentsAsync(filter));
-            Summary = new ObservableCollection<DocumentTypeSummary>(
-                await _documentService.GetDocumentSummaryAsync());
-            StatusMessage = $"{Documents.Count} document(s) loaded.";
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Unable to load documents: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+            }));
+        SelectedDocument = Documents.FirstOrDefault(item => item.DocumentUploadId == selectedId);
+        ResultSummary = $"{Documents.Count} document(s)";
+        Summary = new ObservableCollection<DocumentTypeSummary>(
+            await _documentService.GetDocumentSummaryAsync());
     }
 
     [RelayCommand]
@@ -87,126 +91,79 @@ public partial class DocumentManagementViewModel : ObservableObject
         if (await _dialogService.ShowUploadAsync())
         {
             await RefreshAsync();
+            StatusMessage = "The document was uploaded.";
         }
     }
 
-    [RelayCommand]
-    private async Task ViewDetailsAsync()
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task ViewDetailsAsync() => _dialogService.ShowDetailsAsync(SelectedDocument!.DocumentUploadId);
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task OpenDocumentAsync() => RunAsync(async () =>
     {
-        if (SelectedDocument == null)
-        {
-            StatusMessage = "Select a document first.";
-            return;
-        }
+        var result = await _documentService.OpenDocumentAsync(SelectedDocument!.DocumentUploadId);
+        Report(result.Succeeded, result.Message, result.ErrorMessage);
+    }, "The document could not be opened.");
 
-        await _dialogService.ShowDetailsAsync(SelectedDocument.DocumentUploadId);
-    }
-
-    [RelayCommand]
-    private async Task OpenDocumentAsync()
-    {
-        if (SelectedDocument == null)
-        {
-            StatusMessage = "Select a document first.";
-            return;
-        }
-
-        var result = await _documentService.OpenDocumentAsync(SelectedDocument.DocumentUploadId);
-        StatusMessage = result.Succeeded
-            ? result.Message
-            : result.ErrorMessage ?? result.Message;
-    }
-
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelection))]
     private async Task CopyToAsync()
     {
-        if (SelectedDocument == null)
+        if (DocumentCopy.ChooseFolder(SelectedDocument!.OriginalFileName) is { } folder)
         {
-            StatusMessage = "Select a document first.";
-            return;
-        }
-
-        var dialog = new SaveFileDialog
-        {
-            Title = "Choose document copy destination",
-            FileName = SelectedDocument.OriginalFileName,
-            Filter = "All files (*.*)|*.*",
-            OverwritePrompt = false
-        };
-        if (dialog.ShowDialog() != true)
-        {
-            return;
-        }
-
-        var folder = Path.GetDirectoryName(dialog.FileName);
-        if (string.IsNullOrWhiteSpace(folder))
-        {
-            StatusMessage = "Destination folder is required.";
-            return;
-        }
-
-        var result = await _documentService.CopyDocumentToAsync(
-            SelectedDocument.DocumentUploadId,
-            folder);
-        StatusMessage = result.Succeeded
-            ? $"{result.Message} Copied as {result.FileName}."
-            : result.ErrorMessage ?? result.Message;
-    }
-
-    [RelayCommand]
-    private async Task DeleteSelectedAsync()
-    {
-        if (SelectedDocument == null)
-        {
-            StatusMessage = "Select a document first.";
-            return;
-        }
-
-        var result = await _documentService.SoftDeleteDocumentAsync(
-            SelectedDocument.DocumentUploadId,
-            DeleteReason);
-        StatusMessage = result.Succeeded
-            ? result.Message
-            : result.ErrorMessage ?? result.Message;
-        if (result.Succeeded)
-        {
-            DeleteReason = string.Empty;
-            await RefreshAsync();
+            await RunAsync(async () =>
+            {
+                var result = await _documentService.CopyDocumentToAsync(SelectedDocument!.DocumentUploadId, folder);
+                Report(result.Succeeded, $"The document was copied as {result.FileName}.", result.ErrorMessage ?? result.Message);
+            }, "The document was not copied.");
         }
     }
 
-    [RelayCommand]
-    private async Task RestoreSelectedAsync()
+    [RelayCommand(CanExecute = nameof(HasActiveSelection))]
+    private Task DeleteSelectedAsync()
     {
-        if (SelectedDocument == null)
-        {
-            StatusMessage = "Select a document first.";
-            return;
-        }
-
-        var result = await _documentService.RestoreDocumentAsync(
-            SelectedDocument.DocumentUploadId);
-        StatusMessage = result.Succeeded
-            ? result.Message
-            : result.ErrorMessage ?? result.Message;
-        if (result.Succeeded)
-        {
-            await RefreshAsync();
-        }
+        var document = SelectedDocument!;
+        var reason = _promptService.AskForText(
+            "Archive document",
+            $"{document.DocumentTitle} will leave the active list. The stored file is kept.",
+            "Reason",
+            "Archive",
+            isDangerous: true);
+        return reason == null
+            ? Task.CompletedTask
+            : RunAsync(async () =>
+            {
+                var result = await _documentService.SoftDeleteDocumentAsync(document.DocumentUploadId, reason);
+                await LoadAsync();
+                Report(result.Succeeded, $"{document.DocumentTitle} was archived.", result.ErrorMessage ?? result.Message);
+            }, "The document was not archived.");
     }
 
-    [RelayCommand]
-    private void ClearFilters()
+    [RelayCommand(CanExecute = nameof(HasInactiveSelection))]
+    private Task RestoreSelectedAsync() => RunAsync(async () =>
     {
-        SearchText = string.Empty;
-        SelectedDocumentType = "All";
-        SelectedActiveStatus = "All";
-        UploadedBy = string.Empty;
-        FromDate = null;
-        ToDate = null;
-        ExpiredOnly = false;
-        MissingFileOnly = false;
-        RelatedEntityType = string.Empty;
-        RelatedEntityIdText = string.Empty;
+        var document = SelectedDocument!;
+        var result = await _documentService.RestoreDocumentAsync(document.DocumentUploadId);
+        await LoadAsync();
+        Report(result.Succeeded, $"{document.DocumentTitle} was restored.", result.ErrorMessage ?? result.Message);
+    }, "The document was not restored.");
+
+    [RelayCommand]
+    private Task ClearFiltersAsync()
+    {
+        SearchText = UploadedBy = RelatedEntityType = RelatedEntityIdText = string.Empty;
+        SelectedDocumentType = SelectedActiveStatus = "All";
+        FromDate = ToDate = null;
+        ExpiredOnly = MissingFileOnly = false;
+        return RefreshAsync();
+    }
+}
+
+internal static class DocumentCopy
+{
+    /// <summary>Asks where a copy should be saved. Returns null when the person cancels.</summary>
+    public static string? ChooseFolder(string fileName)
+    {
+        var dialog = new OpenFolderDialog { Title = $"Choose a folder for {fileName}" };
+        return dialog.ShowDialog() == true ? dialog.FolderName : null;
     }
 }

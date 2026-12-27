@@ -1,8 +1,12 @@
 using System.Windows;
 
-namespace KicsitLibrary.Desktop.Views;
-
-public partial class RestorePreviewWindow : Window
+namespace KicsitLibrary.Desktop.Views
 {
-    public RestorePreviewWindow() => InitializeComponent();
+    public partial class RestorePreviewWindow : Window
+    {
+        public RestorePreviewWindow()
+        {
+            InitializeComponent();
+        }
+    }
 }

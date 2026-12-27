@@ -6,6 +6,7 @@ namespace KicsitLibrary.Core.Models
     public class OverdueItem
     {
         public int IssueRecordId { get; set; }
+        public string IssueNumber => $"ISS-{IssueRecordId:D6}";
         public int BookCopyId { get; set; }
         public int BookMasterId { get; set; }
         public string AccessionNumber { get; set; } = string.Empty;
@@ -25,6 +26,7 @@ namespace KicsitLibrary.Core.Models
         public decimal CurrentFineAmount { get; set; }
         public DateTime? LastNotificationDate { get; set; }
         public NotificationStatus? NotificationStatus { get; set; }
+        public string ReminderText => NotificationStatus?.ToString() ?? "Not sent";
         public bool CanSendReminder { get; set; }
         public string ReasonIfCannotSend { get; set; } = string.Empty;
     }

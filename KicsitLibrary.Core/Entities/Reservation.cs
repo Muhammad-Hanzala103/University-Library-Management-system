@@ -22,6 +22,9 @@ namespace KicsitLibrary.Core.Entities
         
         public DateTime ReservationDate { get; set; } = DateTime.UtcNow;
         public DateTime ExpiryDate { get; set; }
+
+        /// <summary>UTC time at which a copy was set aside for this member.</summary>
+        public DateTime? AvailableAt { get; set; }
         
         public ReservationStatus Status { get; set; } = ReservationStatus.Pending;
         public string? Remarks { get; set; }

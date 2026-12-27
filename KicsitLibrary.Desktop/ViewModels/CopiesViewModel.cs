@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
 using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Desktop.Services;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
@@ -14,17 +15,12 @@ namespace KicsitLibrary.Desktop.ViewModels
     {
         private readonly ICatalogService _catalogService;
         private readonly IAuthenticationService _authService;
+        private readonly IUserPromptService _promptService;
         
         public BookMaster BookMaster { get; }
 
         [ObservableProperty]
         private ObservableCollection<BookCopy> _copies = new();
-
-        [ObservableProperty]
-        private ObservableCollection<Rack> _racks = new();
-
-        [ObservableProperty]
-        private ObservableCollection<Shelf> _shelves = new();
 
         // New Copy Fields
         [ObservableProperty]
@@ -37,10 +33,10 @@ namespace KicsitLibrary.Desktop.ViewModels
         private string _qrCode = string.Empty;
 
         [ObservableProperty]
-        private Rack? _selectedRack;
+        private string _rackName = string.Empty;
 
         [ObservableProperty]
-        private Shelf? _selectedShelf;
+        private string _shelfName = string.Empty;
 
         [ObservableProperty]
         private string _rowNumber = string.Empty;
@@ -61,12 +57,16 @@ namespace KicsitLibrary.Desktop.ViewModels
         private string _errorMessage = string.Empty;
 
         [ObservableProperty]
+        private string _statusMessage = string.Empty;
+
+        [ObservableProperty]
         private bool _isBusy;
 
-        public CopiesViewModel(ICatalogService catalogService, IAuthenticationService authService, BookMaster bookMaster)
+        public CopiesViewModel(ICatalogService catalogService, IAuthenticationService authService, IUserPromptService promptService, BookMaster bookMaster)
         {
             _catalogService = catalogService ?? throw new ArgumentNullException(nameof(catalogService));
             _authService = authService ?? throw new ArgumentNullException(nameof(authService));
+            _promptService = promptService ?? throw new ArgumentNullException(nameof(promptService));
             BookMaster = bookMaster ?? throw new ArgumentNullException(nameof(bookMaster));
 
             _ = InitializeAsync();
@@ -77,16 +77,12 @@ namespace KicsitLibrary.Desktop.ViewModels
             IsBusy = true;
             try
             {
-                var racksList = await _catalogService.GetAllRacksAsync();
-                Racks = new ObservableCollection<Rack>(racksList);
-                SelectedRack = Racks.FirstOrDefault();
-
                 await LoadCopiesAsync();
                 await AutoGenerateAccessionCommand.ExecuteAsync(null);
             }
             catch (Exception ex)
             {
-                ErrorMessage = $"Failed to initialize copies editor: {ex.Message}";
+                ErrorMessage = $"The copies could not be prepared. {ex.Message}";
             }
             finally
             {
@@ -113,21 +109,6 @@ namespace KicsitLibrary.Desktop.ViewModels
             finally
             {
                 IsBusy = false;
-            }
-        }
-
-        async partial void OnSelectedRackChanged(Rack? value)
-        {
-            if (value != null)
-            {
-                var shelvesList = await _catalogService.GetShelvesByRackIdAsync(value.Id);
-                Shelves = new ObservableCollection<Shelf>(shelvesList);
-                SelectedShelf = Shelves.FirstOrDefault();
-            }
-            else
-            {
-                Shelves.Clear();
-                SelectedShelf = null;
             }
         }
 
@@ -161,7 +142,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                 var isDuplicate = await _catalogService.IsAccessionNumberDuplicateAsync(AccessionNumber.Trim());
                 if (isDuplicate)
                 {
-                    ErrorMessage = $"Accession Number '{AccessionNumber}' already exists in database. Duplicate values are prohibited.";
+                    ErrorMessage = $"Accession Number '{AccessionNumber}' is already used. An archived copy also keeps its number.";
                     IsBusy = false;
                     return;
                 }
@@ -170,29 +151,22 @@ namespace KicsitLibrary.Desktop.ViewModels
                 var nextCopyNumber = Copies.Any() ? Copies.Max(c => c.CopyNumber) + 1 : 1;
 
                 // Concatenate final location detail
-                var locationText = string.Empty;
-                if (SelectedRack != null && SelectedShelf != null)
-                {
-                    locationText = $"Rack {SelectedRack.Name}, Shelf {SelectedShelf.Name}";
-                    if (!string.IsNullOrWhiteSpace(RowNumber))
-                    {
-                        locationText += $", Row {RowNumber}";
-                    }
-                }
-                else if (!string.IsNullOrWhiteSpace(CustomLocation))
-                {
-                    locationText = CustomLocation;
-                }
+                var place = string.Join(
+                    ", ",
+                    new[] { ("Rack", RackName), ("Shelf", ShelfName), ("Row", RowNumber) }
+                        .Where(item => !string.IsNullOrWhiteSpace(item.Item2))
+                        .Select(item => $"{item.Item1} {item.Item2.Trim()}"));
+                var locationText = place.Length > 0 ? place : CustomLocation.Trim();
 
                 var newCopy = new BookCopy
                 {
                     AccessionNumber = AccessionNumber.Trim(),
                     BookMasterId = BookMaster.Id,
                     CopyNumber = nextCopyNumber,
-                    Barcode = string.IsNullOrWhiteSpace(Barcode) ? null : Barcode.Trim(),
+                    Barcode = string.IsNullOrWhiteSpace(Barcode) ? AccessionNumber.Trim() : Barcode.Trim(),
                     QRCode = string.IsNullOrWhiteSpace(QrCode) ? null : QrCode.Trim(),
-                    RackNumber = SelectedRack?.Name,
-                    ShelfNumber = SelectedShelf?.Name,
+                    RackNumber = string.IsNullOrWhiteSpace(RackName) ? null : RackName.Trim(),
+                    ShelfNumber = string.IsNullOrWhiteSpace(ShelfName) ? null : ShelfName.Trim(),
                     RowNumber = string.IsNullOrWhiteSpace(RowNumber) ? null : RowNumber.Trim(),
                     Location = locationText,
                     Source = string.IsNullOrWhiteSpace(Source) ? null : Source.Trim(),
@@ -211,12 +185,13 @@ namespace KicsitLibrary.Desktop.ViewModels
                 Source = "Purchased";
                 Remarks = string.Empty;
 
+                StatusMessage = $"Copy {newCopy.AccessionNumber} was added.";
                 await LoadCopiesAsync();
                 await AutoGenerateAccessionAsync();
             }
             catch (Exception ex)
             {
-                ErrorMessage = $"Failed to add physical copy: {ex.Message}";
+                ErrorMessage = $"The copy was not added. {ex.Message}";
             }
             finally
             {
@@ -228,19 +203,26 @@ namespace KicsitLibrary.Desktop.ViewModels
         private async Task DeleteCopyAsync(BookCopy? copy)
         {
             if (copy == null) return;
+            var reason = _promptService.AskForText(
+                "Archive copy",
+                $"Copy {copy.AccessionNumber} will leave the catalog. Its loan history is kept.",
+                "Reason",
+                "Archive",
+                isDangerous: true);
+            if (reason == null) return;
 
             IsBusy = true;
             ErrorMessage = string.Empty;
 
             try
             {
-                var userId = _authService.CurrentUser?.Id ?? 1;
-                await _catalogService.DeleteCopyAsync(copy.Id, "Deleted by librarian from copies view", userId);
+                var userId = _authService.RequireUserId();
+                await _catalogService.DeleteCopyAsync(copy.Id, reason, userId);
                 await LoadCopiesAsync();
             }
             catch (Exception ex)
             {
-                ErrorMessage = $"Failed to delete physical copy: {ex.Message}";
+                ErrorMessage = $"The copy was not archived. {ex.Message}";
             }
             finally
             {

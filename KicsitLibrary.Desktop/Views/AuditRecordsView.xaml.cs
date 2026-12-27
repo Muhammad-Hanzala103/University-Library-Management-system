@@ -1,11 +1,12 @@
 using System.Windows.Controls;
 
-namespace KicsitLibrary.Desktop.Views;
-
-public partial class AuditRecordsView : UserControl
+namespace KicsitLibrary.Desktop.Views
 {
-    public AuditRecordsView()
+    public partial class AuditRecordsView : UserControl
     {
-        InitializeComponent();
+        public AuditRecordsView()
+        {
+            InitializeComponent();
+        }
     }
 }

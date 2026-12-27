@@ -1,136 +1,141 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
+using KicsitLibrary.Desktop.Helpers;
 using KicsitLibrary.Desktop.Services;
 
-namespace KicsitLibrary.Desktop.ViewModels;
-
-public partial class ActivityLogsViewModel : ObservableObject
+namespace KicsitLibrary.Desktop.ViewModels
 {
-    private readonly IActivityLogBrowserService _service;
-    private readonly IAuditDialogService _dialogService;
-
-    [ObservableProperty] private ObservableCollection<ActivityLogListItem> _logs = [];
-    [ObservableProperty] private ObservableCollection<string> _actions = [string.Empty];
-    [ObservableProperty] private ObservableCollection<string> _entityNames = [string.Empty];
-    [ObservableProperty] private ObservableCollection<ActivityLogUserOption> _users = [];
-    [ObservableProperty] private ActivityLogListItem? _selectedLog;
-    [ObservableProperty] private ActivityLogUserOption? _selectedUser;
-    [ObservableProperty] private string _searchText = string.Empty;
-    [ObservableProperty] private string _selectedAction = string.Empty;
-    [ObservableProperty] private string _selectedEntityName = string.Empty;
-    [ObservableProperty] private string _entityId = string.Empty;
-    [ObservableProperty] private DateTime? _fromDate;
-    [ObservableProperty] private DateTime? _toDate;
-    [ObservableProperty] private ActivityLogSummary _summary = new();
-    [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private bool _isBusy;
-
-    public ActivityLogsViewModel(
-        IActivityLogBrowserService service,
-        IAuditDialogService dialogService)
+    public partial class ActivityLogsViewModel : PageViewModel, INavigationTarget
     {
-        _service = service;
-        _dialogService = dialogService;
-    }
+        private const string LoadFailure = "The activity log could not be loaded.";
 
-    [RelayCommand]
-    public async Task RefreshAsync()
-    {
-        IsBusy = true;
-        try
+        private readonly IActivityLogBrowserService _service;
+        private readonly IUserPromptService _promptService;
+        private bool _isReady;
+
+        public PagedList<ActivityLogListItem> Logs { get; } = new();
+        public ObservableCollection<string> Actions { get; } = [MemberOptions.Any];
+        public ObservableCollection<ActivityLogUserOption> Users { get; } = [];
+
+        [ObservableProperty] private ActivityLogSummary _summary = new();
+        [ObservableProperty] private string _searchText = string.Empty;
+        [ObservableProperty] private string? _selectedAction = MemberOptions.Any;
+        [ObservableProperty] private ActivityLogUserOption? _selectedUser;
+        [ObservableProperty] private DateTime? _fromDate;
+        [ObservableProperty] private DateTime? _toDate;
+
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(OpenDetailsCommand))]
+        private ActivityLogListItem? _selectedLog;
+
+        public ActivityLogsViewModel(IActivityLogBrowserService service, IUserPromptService promptService)
         {
-            int.TryParse(EntityId, out var entityId);
-            var filter = BuildFilter(entityId > 0 ? entityId : null);
-            Logs = new ObservableCollection<ActivityLogListItem>(
-                await _service.GetActivityLogsAsync(filter));
+            _service = service ?? throw new ArgumentNullException(nameof(service));
+            _promptService = promptService ?? throw new ArgumentNullException(nameof(promptService));
+        }
+
+        public async Task OnNavigatedToAsync(object? parameter)
+        {
+            await RunAsync(async () =>
+            {
+                foreach (var action in await _service.GetDistinctActionsAsync())
+                {
+                    Actions.Add(action);
+                }
+
+                foreach (var user in await _service.GetDistinctUsersAsync())
+                {
+                    Users.Add(user);
+                }
+
+                await LoadAsync();
+            }, LoadFailure);
+            _isReady = true;
+        }
+
+        partial void OnSearchTextChanged(string value) => FilterChanged();
+        partial void OnSelectedActionChanged(string? value) => FilterChanged();
+        partial void OnSelectedUserChanged(ActivityLogUserOption? value) => FilterChanged();
+        partial void OnFromDateChanged(DateTime? value) => FilterChanged();
+        partial void OnToDateChanged(DateTime? value) => FilterChanged();
+
+        private void FilterChanged()
+        {
+            if (_isReady)
+            {
+                _ = RunDelayedAsync(LoadAsync, LoadFailure);
+            }
+        }
+
+        [RelayCommand]
+        public Task RefreshAsync() => RunAsync(LoadAsync, LoadFailure);
+
+        private async Task LoadAsync()
+        {
+            Logs.Load(await _service.GetActivityLogsAsync(BuildFilter()));
             Summary = await _service.GetActivityLogSummaryAsync();
-            Actions = new ObservableCollection<string>(
-                [string.Empty, .. await _service.GetDistinctActionsAsync()]);
-            EntityNames = new ObservableCollection<string>(
-                [string.Empty, .. await _service.GetDistinctEntityNamesAsync()]);
-            Users = new ObservableCollection<ActivityLogUserOption>(
-                await _service.GetDistinctUsersAsync());
-            StatusMessage = $"{Logs.Count} activity log(s) loaded.";
         }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Unable to load activity logs: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
 
-    [RelayCommand]
-    private async Task ClearFiltersAsync()
-    {
-        SearchText = string.Empty;
-        SelectedAction = string.Empty;
-        SelectedEntityName = string.Empty;
-        EntityId = string.Empty;
-        SelectedUser = null;
-        FromDate = null;
-        ToDate = null;
-        await RefreshAsync();
-    }
-
-    [RelayCommand]
-    private async Task OpenDetailsAsync()
-    {
-        if (SelectedLog == null)
-        {
-            StatusMessage = "Select an activity log first.";
-            return;
-        }
-        await _dialogService.ShowActivityLogDetailsAsync(SelectedLog.ActivityLogId);
-    }
-
-    [RelayCommand]
-    private Task ExportCsvAsync() => ExportAsync("CSV");
-
-    [RelayCommand]
-    private Task ExportExcelAsync() => ExportAsync("Excel");
-
-    [RelayCommand]
-    private Task ExportPdfAsync() => ExportAsync("PDF");
-
-    private async Task ExportAsync(string format)
-    {
-        IsBusy = true;
-        try
-        {
-            int.TryParse(EntityId, out var entityId);
-            var result = await _service.ExportActivityLogSnapshotAsync(
-                BuildFilter(entityId > 0 ? entityId : null),
-                format);
-            StatusMessage = result.Succeeded
-                ? result.Message
-                : result.ErrorMessage ?? result.Message;
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"{format} export failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    private ActivityLogFilter BuildFilter(int? entityId) =>
-        new()
+        private ActivityLogFilter BuildFilter() => new()
         {
             SearchText = SearchText,
-            Action = SelectedAction,
-            EntityName = SelectedEntityName,
-            EntityId = entityId,
+            Action = MemberOptions.Selected(SelectedAction),
             UserId = SelectedUser?.UserId,
             FromDate = FromDate,
             ToDate = ToDate,
-            Limit = 500
+            Limit = 2000
         };
+
+        [RelayCommand]
+        private Task ClearFiltersAsync()
+        {
+            _isReady = false;
+            SearchText = string.Empty;
+            SelectedAction = MemberOptions.Any;
+            SelectedUser = null;
+            FromDate = ToDate = null;
+            _isReady = true;
+            return RefreshAsync();
+        }
+
+        private bool HasSelection() => SelectedLog != null;
+
+        [RelayCommand(CanExecute = nameof(HasSelection))]
+        private async Task OpenDetailsAsync()
+        {
+            ActivityLogDetails? log = null;
+            await RunAsync(
+                async () => log = await _service.GetActivityLogDetailsAsync(SelectedLog!.ActivityLogId),
+                "The log entry could not be opened.");
+            if (log != null)
+            {
+                _promptService.ShowSlip("Activity", new List<SlipLine>
+                {
+                    new("Log number", log.ActivityLogId.ToString()),
+                    new("Date and time", log.CreatedAt.ToString("dd-MMM-yyyy hh:mm:ss tt")),
+                    new("User", log.UserName),
+                    new("User name", log.Username),
+                    new("Action", log.Action),
+                    new("Outcome", log.Outcome),
+                    new("Record type", log.EntityName),
+                    new("Record number", log.EntityId?.ToString() ?? string.Empty),
+                    new("Details", log.FullDetail)
+                }.Where(line => !string.IsNullOrWhiteSpace(line.Value)).ToList());
+            }
+        }
+
+        [RelayCommand]
+        private Task ExportAsync(string format) => RunAsync(async () =>
+        {
+            var result = await _service.ExportActivityLogSnapshotAsync(BuildFilter(), format);
+            Report(result.Succeeded, result.Message, result.ErrorMessage);
+        }, "The activity log was not exported.");
+    }
 }

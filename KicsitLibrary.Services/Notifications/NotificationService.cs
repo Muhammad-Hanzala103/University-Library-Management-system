@@ -14,6 +14,11 @@ namespace KicsitLibrary.Services.Notifications
 {
     public class NotificationService : INotificationService
     {
+        private const int MaximumListedNotifications = 2000;
+        private const int AutomaticBatchSize = 25;
+        private const int AutomaticDeliveryWindowDays = 3;
+        private const string WithheldMessage = "This message contained a one time code. The content is not stored.";
+
         private readonly KicsitLibraryDbContext _context;
         private readonly IActivityLogService _logService;
         private readonly IEmailTransport _emailTransport;
@@ -41,13 +46,23 @@ namespace KicsitLibrary.Services.Notifications
         {
             ArgumentNullException.ThrowIfNull(notification);
 
-            if (notification.NotificationType != NotificationType.SystemAlert && !notification.IssueRecordId.HasValue)
+            if (RequiresIssueRecord(notification.NotificationType) && !notification.IssueRecordId.HasValue)
             {
                 throw new InvalidOperationException("An issue record is required for notification deduplication for this notification type.");
             }
 
             var nowUtc = DateTime.UtcNow;
             notification.Channel = NormalizeChannel(notification.Channel);
+
+            if (notification.Channel == "Email" && !await IsCategoryEnabledAsync(notification.NotificationType))
+            {
+                return new NotificationCreateResult
+                {
+                    Created = false,
+                    Message = "Email for this notification category is turned off in Settings.",
+                    Notification = notification
+                };
+            }
 
             if (notification.IssueRecordId.HasValue)
             {
@@ -83,7 +98,9 @@ namespace KicsitLibrary.Services.Notifications
                 await _context.SaveChangesAsync();
                 await _logService.LogActivityAsync(
                     "Notification Created",
-                    $"{notification.Channel} {notification.NotificationType} notification created for issue {notification.IssueRecordId}.",
+                    notification.IssueRecordId.HasValue
+                        ? $"{notification.Channel} {notification.NotificationType} notification created for issue {notification.IssueRecordId}."
+                        : $"{notification.Channel} {notification.NotificationType} notification created.",
                     userId);
 
                 return new NotificationCreateResult
@@ -116,8 +133,10 @@ namespace KicsitLibrary.Services.Notifications
         public async Task<IReadOnlyList<NotificationRecord>> GetNotificationsAsync()
         {
             return await _context.NotificationRecords
-                .Include(nr => nr.IssueRecord)
+                .AsNoTracking()
                 .OrderByDescending(nr => nr.CreatedAt)
+                .ThenByDescending(nr => nr.Id)
+                .Take(MaximumListedNotifications)
                 .ToListAsync();
         }
 
@@ -172,12 +191,18 @@ namespace KicsitLibrary.Services.Notifications
                 keepPending: false);
         }
 
+        /// <summary>Leaves out overdue reminders for material that came back while they were waiting.</summary>
+        private IQueryable<NotificationRecord> StillRelevantNotifications() =>
+            _context.NotificationRecords.Where(notification =>
+                notification.NotificationType != NotificationType.OverdueReminder ||
+                !_context.ReceiveRecords.Any(received => received.IssueRecordId == notification.IssueRecordId));
+
         public async Task<NotificationBatchDeliveryResult> SendPendingEmailNotificationsAsync(
             int? userId = null,
             CancellationToken cancellationToken = default)
         {
             var result = new NotificationBatchDeliveryResult();
-            var pendingIds = await _context.NotificationRecords
+            var pendingIds = await StillRelevantNotifications()
                 .Where(notification =>
                     notification.Channel == "Email" &&
                     notification.Status == NotificationStatus.Pending)
@@ -185,7 +210,138 @@ namespace KicsitLibrary.Services.Notifications
                 .Select(notification => notification.Id)
                 .ToListAsync(cancellationToken);
 
-            foreach (var notificationId in pendingIds)
+            await DeliverBatchAsync(pendingIds, result, userId, cancellationToken);
+
+            result.Message =
+                $"Processed {result.ProcessedCount}; sent {result.SentCount}; " +
+                $"failed {result.FailedCount}; skipped {result.SkippedCount}.";
+            await _logService.LogActivityAsync(
+                "Pending Email Processing Completed",
+                result.Message,
+                userId);
+
+            return result;
+        }
+
+        public async Task<NotificationBatchDeliveryResult> RetryFailedEmailNotificationsAsync(
+            int? userId = null,
+            CancellationToken cancellationToken = default)
+        {
+            var maximum = (await _emailSettingsService.GetOptionsAsync()).MaxNotificationRetryCount;
+            var failedIds = await StillRelevantNotifications()
+                .Where(notification =>
+                    notification.Channel == "Email" &&
+                    notification.Status == NotificationStatus.Failed &&
+                    notification.RetryCount < maximum &&
+                    notification.RecipientEmail != null && notification.RecipientEmail != string.Empty &&
+                    notification.NotificationType != NotificationType.TwoFactorOtp &&
+                    notification.NotificationType != NotificationType.PasswordReset)
+                .OrderBy(notification => notification.CreatedAt)
+                .Select(notification => notification.Id)
+                .ToListAsync(cancellationToken);
+            var result = new NotificationBatchDeliveryResult();
+            await DeliverBatchAsync(failedIds, result, userId, cancellationToken);
+            result.Message = result.ProcessedCount == 0
+                ? "There is no failed email that can be retried."
+                : $"Retried {result.ProcessedCount}; sent {result.SentCount}; " +
+                  $"failed {result.FailedCount}; skipped {result.SkippedCount}.";
+            await _logService.LogActivityAsync("Failed Email Retry Completed", result.Message, userId);
+            return result;
+        }
+
+        public async Task<NotificationBatchDeliveryResult> ProcessAutomaticDeliveryAsync(
+            CancellationToken cancellationToken = default)
+        {
+            var result = new NotificationBatchDeliveryResult();
+            var validation = await _emailSettingsService.ValidateAsync();
+            if (!validation.IsValid)
+            {
+                result.Message = validation.Message;
+                return result;
+            }
+
+            // Old records are left for staff to decide, so turning email on does not send a backlog.
+            var now = DateTime.UtcNow;
+            var oldest = now.AddDays(-AutomaticDeliveryWindowDays);
+            var maximum = validation.Options.MaxNotificationRetryCount;
+            var candidates = await StillRelevantNotifications()
+                .AsNoTracking()
+                .Where(notification =>
+                    notification.Channel == "Email" &&
+                    notification.CreatedAt >= oldest &&
+                    notification.RecipientEmail != null && notification.RecipientEmail != string.Empty &&
+                    notification.NotificationType != NotificationType.TwoFactorOtp &&
+                    notification.NotificationType != NotificationType.PasswordReset &&
+                    (notification.Status == NotificationStatus.Pending ||
+                     (notification.Status == NotificationStatus.Failed &&
+                      notification.RetryCount > 0 && notification.RetryCount < maximum)))
+                .OrderBy(notification => notification.CreatedAt)
+                .Select(notification => new
+                {
+                    notification.Id,
+                    notification.RetryCount,
+                    notification.LastAttemptAt
+                })
+                .ToListAsync(cancellationToken);
+
+            // Each failure waits longer than the one before it: 5, 20 and then 45 minutes.
+            var due = candidates
+                .Where(item => item.RetryCount == 0 || item.LastAttemptAt == null ||
+                               item.LastAttemptAt.Value.AddMinutes(5 * item.RetryCount * item.RetryCount) <= now)
+                .Take(AutomaticBatchSize)
+                .Select(item => item.Id)
+                .ToList();
+            await DeliverBatchAsync(due, result, null, cancellationToken);
+            if (result.ProcessedCount > 0)
+            {
+                result.Message =
+                    $"Processed {result.ProcessedCount}; sent {result.SentCount}; " +
+                    $"failed {result.FailedCount}; skipped {result.SkippedCount}.";
+                await _logService.LogActivityAsync("Automatic Email Delivery", result.Message);
+            }
+
+            return result;
+        }
+
+        public async Task<NotificationDeliveryResult> SendSensitiveEmailAsync(
+            NotificationRecord record,
+            string plainTextBody,
+            string? htmlBody,
+            int? userId = null,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(record);
+            record.Channel = "Email";
+            record.Message = WithheldMessage;
+            record.Status = NotificationStatus.Failed;
+            record.DeduplicationKey = $"sensitive:{Guid.NewGuid():N}";
+            _context.NotificationRecords.Add(record);
+
+            var validation = await _emailSettingsService.ValidateAsync();
+            var problem = string.IsNullOrWhiteSpace(record.RecipientEmail)
+                ? "Recipient email is missing."
+                : validation.IsValid ? null : validation.Message;
+            if (problem != null)
+            {
+                return await RecordBlockedDeliveryAsync(record, problem, userId, keepPending: false);
+            }
+
+            return await TransmitAsync(
+                record,
+                plainTextBody,
+                htmlBody,
+                validation.Options,
+                userId,
+                cancellationToken);
+        }
+
+        private async Task DeliverBatchAsync(
+            IReadOnlyList<int> notificationIds,
+            NotificationBatchDeliveryResult result,
+            int? userId,
+            CancellationToken cancellationToken)
+        {
+            foreach (var notificationId in notificationIds)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var delivery = await SendNotificationAsync(
@@ -206,16 +362,6 @@ namespace KicsitLibrary.Services.Notifications
                     result.SkippedCount++;
                 }
             }
-
-            result.Message =
-                $"Processed {result.ProcessedCount}; sent {result.SentCount}; " +
-                $"failed {result.FailedCount}; skipped {result.SkippedCount}.";
-            await _logService.LogActivityAsync(
-                "Pending Email Processing Completed",
-                result.Message,
-                userId);
-
-            return result;
         }
 
         public async Task<NotificationDeliveryResult> RetryNotificationRecordAsync(
@@ -284,6 +430,15 @@ namespace KicsitLibrary.Services.Notifications
                     keepPending: false);
             }
 
+            if (notification.ContainsWithheldContent)
+            {
+                return await RecordBlockedDeliveryAsync(
+                    notification,
+                    "One time codes cannot be sent again. The person must request a new code.",
+                    userId,
+                    keepPending: false);
+            }
+
             if (string.IsNullOrWhiteSpace(notification.RecipientEmail))
             {
                 return await RecordBlockedDeliveryAsync(
@@ -322,6 +477,23 @@ namespace KicsitLibrary.Services.Notifications
                     keepPending: false);
             }
 
+            return await TransmitAsync(
+                notification,
+                notification.Message,
+                null,
+                options,
+                userId,
+                cancellationToken);
+        }
+
+        private async Task<NotificationDeliveryResult> TransmitAsync(
+            NotificationRecord notification,
+            string plainTextBody,
+            string? htmlBody,
+            EmailTransportOptions options,
+            int? userId,
+            CancellationToken cancellationToken)
+        {
             notification.RetryCount++;
             notification.LastAttemptAt = DateTime.UtcNow;
             await _context.SaveChangesAsync(cancellationToken);
@@ -332,10 +504,11 @@ namespace KicsitLibrary.Services.Notifications
                 sendResult = await _emailTransport.SendAsync(
                     new EmailMessage
                     {
-                        ToEmail = notification.RecipientEmail,
+                        ToEmail = notification.RecipientEmail!,
                         ToName = notification.RecipientName,
                         Subject = notification.Subject,
-                        PlainTextBody = notification.Message,
+                        PlainTextBody = plainTextBody,
+                        HtmlBody = htmlBody,
                         FromEmail = options.FromEmail,
                         FromName = options.FromName
                     },
@@ -472,6 +645,15 @@ namespace KicsitLibrary.Services.Notifications
                     $"Maximum retry count of {maxRetry} reached.",
                     userId,
                     keepPending: false);
+            }
+
+            if (_smsTransport == null)
+            {
+                return await RecordBlockedDeliveryAsync(
+                    notification,
+                    "No SMS provider is available.",
+                    userId,
+                    keepPending: true);
             }
 
             notification.RetryCount++;
@@ -643,6 +825,12 @@ namespace KicsitLibrary.Services.Notifications
                 NotificationStatus.Pending,
                 null,
                 cancellationToken);
+            if (!await IsCategoryEnabledAsync(NotificationType.ReservationAvailableReminder))
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+                return created;
+            }
+
             created += await AddReservationNotificationIfMissingAsync(
                 reservation,
                 "Email",
@@ -709,9 +897,41 @@ namespace KicsitLibrary.Services.Notifications
             return 1;
         }
 
+        private static bool RequiresIssueRecord(NotificationType type) =>
+            type is NotificationType.BeforeDueDateReminder
+                or NotificationType.DueDateReminder
+                or NotificationType.OverdueReminder
+                or NotificationType.FinePendingReminder;
+
+        /// <summary>Categories are on unless an administrator turned them off.</summary>
+        private async Task<bool> IsCategoryEnabledAsync(NotificationType type)
+        {
+            var key = type switch
+            {
+                NotificationType.BeforeDueDateReminder or
+                    NotificationType.DueDateReminder or
+                    NotificationType.OverdueReminder => "OverdueNotificationsEnabled",
+                NotificationType.FinePendingReminder => "FineNotificationsEnabled",
+                NotificationType.ReservationAvailableReminder => "ReservationNotificationsEnabled",
+                _ => null
+            };
+            if (key == null)
+            {
+                return true;
+            }
+
+            var value = await _context.SystemSettings
+                .AsNoTracking()
+                .Where(setting => setting.Key == key)
+                .Select(setting => setting.Value)
+                .FirstOrDefaultAsync();
+            return !bool.TryParse(value, out var enabled) || enabled;
+        }
+
         private static string NormalizeChannel(string channel)
         {
-            if (channel.Equals("InApp", StringComparison.OrdinalIgnoreCase))
+            if (channel.Equals("InApp", StringComparison.OrdinalIgnoreCase) ||
+                channel.Equals("System", StringComparison.OrdinalIgnoreCase))
             {
                 return "InApp";
             }

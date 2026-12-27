@@ -1,0 +1,30 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:KicsitLibrary.Desktop.ViewModels"
+                    xmlns:views="clr-namespace:KicsitLibrary.Desktop.Views">
+    <!-- The view of every page ViewModel -->
+    <DataTemplate DataType="{x:Type vm:DashboardViewModel}"><views:DashboardView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:MyAccountViewModel}"><views:MyAccountView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ConsumerProfileViewModel}"><views:ConsumerProfileView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:BookCatalogViewModel}"><views:BookCatalogView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:StudentsManagementViewModel}"><views:StudentsManagementView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:FacultyStaffManagementViewModel}"><views:FacultyStaffManagementView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:VisitRecordsViewModel}"><views:VisitRecordsView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:IssueMaterialViewModel}"><views:IssueMaterialView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ReceiveMaterialViewModel}"><views:ReceiveMaterialView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:FinesManagementViewModel}"><views:FinesManagementView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:OverdueRemindersViewModel}"><views:OverdueRemindersView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:NotificationCenterViewModel}"><views:NotificationCenterView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ReportsDashboardViewModel}"><views:ReportsDashboardView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ClearanceDashboardViewModel}"><views:ClearanceDashboardView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ReservationManagementViewModel}"><views:ReservationManagementView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ActivityLogsViewModel}"><views:ActivityLogsView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:AuditRecordsViewModel}"><views:AuditRecordsView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:InventoryManagementViewModel}"><views:InventoryManagementView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:StockVerificationViewModel}"><views:StockVerificationView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:BackupManagementViewModel}"><views:BackupManagementView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:RestoreManagementViewModel}"><views:RestoreManagementView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:DocumentManagementViewModel}"><views:DocumentManagementView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SettingsManagementViewModel}"><views:SettingsManagementView/></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:UserManagementViewModel}"><views:UserManagementView/></DataTemplate>
+</ResourceDictionary>

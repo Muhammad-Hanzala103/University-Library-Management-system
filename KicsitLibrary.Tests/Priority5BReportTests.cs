@@ -283,6 +283,39 @@ public class Priority5BReportTests
     }
 
     [Fact]
+    public async Task PdfExporter_KeepsWholeValues_AndShowsLocalTime()
+    {
+        using var directory = new TemporaryReportDirectory();
+        var created = new DateTime(2026, 12, 26, 21, 58, 0, DateTimeKind.Utc);
+        var report = new ReportResult
+        {
+            ReportTitle = "Catalog",
+            InstitutionName = "KICSIT",
+            GeneratedAt = created,
+            GeneratedBy = "Tester",
+            Columns = Enumerable.Range(1, 12).Select(index => new ReportColumn { Key = $"C{index}", Header = $"Column {index}" }).ToList(),
+            Rows = Enumerable.Range(1, 80).Select(row => new ReportRow
+            {
+                Values = Enumerable.Range(1, 12).ToDictionary(index => $"C{index}", index => (object?)(index == 1 ? $"KICSIT-AC-{row:D5}" : "Text"))
+            }).ToList(),
+            TotalCount = 80
+        };
+
+        var result = await new PdfReportExporter().ExportAsync(report, Request(ReportFormat.PDF, directory.Path));
+
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        var content = await File.ReadAllTextAsync(result.FilePath!);
+        Assert.Contains("(KICSIT-AC-00001)", content);
+        Assert.Contains("(KICSIT-AC-00080)", content);
+        Assert.Contains(created.ToLocalTime().ToString("dd-MMM-yyyy hh:mm tt", System.Globalization.CultureInfo.InvariantCulture), content);
+        // The table header is repeated on every page.
+        var pages = System.Text.RegularExpressions.Regex.Matches(content, @"Page \d+ of \d+").Count;
+        Assert.True(pages > 1);
+        Assert.Equal(pages, System.Text.RegularExpressions.Regex.Matches(content, @"\(Column 12\)").Count);
+        Assert.DoesNotContain("~", content);
+    }
+
+    [Fact]
     public async Task ExcelExporter_IncludesMetadataHeadersAndAutoFilter()
     {
         using var directory = new TemporaryReportDirectory();

@@ -5,7 +5,9 @@ using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
+using KicsitLibrary.Desktop.Helpers;
 using KicsitLibrary.Desktop.Services;
+using Microsoft.Win32;
 
 namespace KicsitLibrary.Desktop.ViewModels;
 
@@ -15,46 +17,53 @@ public partial class BackupManagementViewModel(
     IAuthenticationService authenticationService,
     IDatabaseOwnershipService databaseOwnershipService,
     IDatabaseRelocationService databaseRelocationService,
-    IBackupDialogService dialogService,
-    IRestoreDialogService restoreDialogService) : ObservableObject
+    IUserPromptService promptService,
+    IRestoreDialogService restoreDialogService) : PageViewModel, INavigationTarget
 {
     public IReadOnlyList<string> StatusOptions { get; } =
-        ["", "InProgress", "Completed", "CompletedWithWarnings", "Failed"];
+        [MemberOptions.Any, "InProgress", "Completed", "CompletedWithWarnings", "Failed"];
     public IReadOnlyList<string> VerificationOptions { get; } =
-        ["", "Pending", "Passed", "Failed", "NotRequested"];
+        [MemberOptions.Any, "Pending", "Passed", "Failed", "NotRequested"];
 
     [ObservableProperty] private ObservableCollection<BackupHistoryItem> _backupHistory = [];
-    [ObservableProperty] private BackupHistoryItem? _selectedBackup;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(VerifySelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ViewDetailsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RestoreSelectedCommand))]
+    private BackupHistoryItem? _selectedBackup;
     [ObservableProperty] private BackupStatusSummary _summary = new();
     [ObservableProperty] private string _destinationFolder = string.Empty;
     [ObservableProperty] private string _reason = string.Empty;
     [ObservableProperty] private bool _verifyAfterCreation = true;
     [ObservableProperty] private bool _compressBackup;
     [ObservableProperty] private string _searchText = string.Empty;
-    [ObservableProperty] private string _selectedStatus = string.Empty;
-    [ObservableProperty] private string _selectedVerificationStatus = string.Empty;
+    [ObservableProperty] private string _selectedStatus = MemberOptions.Any;
+    [ObservableProperty] private string _selectedVerificationStatus = MemberOptions.Any;
     [ObservableProperty] private DateTime? _fromDate;
     [ObservableProperty] private DateTime? _toDate;
     [ObservableProperty] private string _createdBy = string.Empty;
-    [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _automaticBackupEnabled;
     [ObservableProperty] private bool _automaticBackupRunOnStartup;
-    [ObservableProperty] private int _automaticBackupIntervalHours = 24;
-    [ObservableProperty] private int _automaticBackupInitialDelaySeconds = 60;
+    [ObservableProperty] private string _automaticBackupIntervalHours = "24";
+    [ObservableProperty] private string _automaticBackupInitialDelaySeconds = "60";
     [ObservableProperty] private bool _automaticBackupCompress;
     [ObservableProperty] private bool _automaticBackupVerifyAfterCreation = true;
     [ObservableProperty] private string _automaticBackupDestinationFolder = string.Empty;
     [ObservableProperty] private bool _automaticBackupRetentionEnabled;
-    [ObservableProperty] private int _automaticBackupRetentionDays = 30;
-    [ObservableProperty] private int _automaticBackupMaxHistoryRows = 500;
+    [ObservableProperty] private string _automaticBackupRetentionDays = "30";
+    [ObservableProperty] private string _automaticBackupMaxHistoryRows = "500";
     [ObservableProperty] private bool _automaticBackupDeletePhysicalFiles;
     [ObservableProperty] private DateTime? _automaticBackupLastRunAt;
     [ObservableProperty] private DateTime? _automaticBackupLastSuccessAt;
     [ObservableProperty] private DateTime? _automaticBackupLastFailureAt;
+    [ObservableProperty] private string _automaticBackupNextRun = string.Empty;
     [ObservableProperty] private string _automaticBackupLastMessage = string.Empty;
     [ObservableProperty] private bool _automaticBackupIsRunning;
-    [ObservableProperty] private bool _canManageAutomaticBackups;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveSchedulerSettingsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RunAutomaticBackupNowCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ApplyRetentionCommand))]
+    private bool _canManageAutomaticBackups;
     [ObservableProperty] private ObservableCollection<BackupRetentionCandidate> _retentionCandidates = [];
     [ObservableProperty] private int _retentionCandidateCount;
     [ObservableProperty] private long _retentionCandidateBytes;
@@ -70,470 +79,283 @@ public partial class BackupManagementViewModel(
     [ObservableProperty] private string _backupFolderLockMessage = string.Empty;
     [ObservableProperty] private string _restoreLockMessage = string.Empty;
     [ObservableProperty] private string _schedulerLockMessage = string.Empty;
-    [ObservableProperty] private bool _canCleanupOwnershipLocks;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CleanupStaleLockFilesCommand))]
+    private bool _canCleanupOwnershipLocks;
     [ObservableProperty] private string _relocationCurrentDatabasePath = string.Empty;
     [ObservableProperty] private string _relocationTargetDatabasePath = string.Empty;
     [ObservableProperty] private string _relocationRuntimeDataRoot = string.Empty;
     [ObservableProperty] private string _relocationRuntimeStorageMode = "Development";
     [ObservableProperty] private bool _relocationUseReleaseDataRoot;
     [ObservableProperty] private bool _relocationTargetExists;
-    [ObservableProperty] private bool _relocationCanManage;
-    [ObservableProperty] private bool _relocationCanRelocate;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RelocateDatabaseCommand))]
+    private bool _relocationCanManage;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RelocateDatabaseCommand))]
+    private bool _relocationCanRelocate;
     [ObservableProperty] private string _relocationReason = string.Empty;
-    [ObservableProperty] private string _relocationConfirmationText = string.Empty;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RelocateDatabaseCommand))]
+    private string _relocationConfirmationText = string.Empty;
     [ObservableProperty] private bool _relocationEnableReleaseDataRootAfterMove = true;
     [ObservableProperty] private string _relocationMessage = string.Empty;
     [ObservableProperty] private ObservableCollection<DatabaseRelocationHistoryItem> _relocationHistory = [];
 
+    public Task OnNavigatedToAsync(object? parameter) => RefreshAsync();
+
     [RelayCommand]
-    public async Task RefreshAsync()
+    public Task RefreshAsync() => RunAsync(LoadAsync, "The backup history could not be loaded.");
+
+    private async Task LoadAsync()
     {
-        IsBusy = true;
-        try
+        if (string.IsNullOrWhiteSpace(DestinationFolder))
         {
             var settings = await backupService.GetBackupSettingsAsync();
-            if (string.IsNullOrWhiteSpace(DestinationFolder))
-            {
-                DestinationFolder = string.IsNullOrWhiteSpace(settings.DefaultFolder)
-                    ? Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                        ProductBrand.BackupFolderName)
-                    : settings.DefaultFolder;
-                VerifyAfterCreation = settings.VerifyAfterCreation;
-                CompressBackup = settings.CompressionEnabled;
-            }
+            DestinationFolder = string.IsNullOrWhiteSpace(settings.DefaultFolder)
+                ? Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    ProductBrand.BackupFolderName)
+                : settings.DefaultFolder;
+            VerifyAfterCreation = settings.VerifyAfterCreation;
+            CompressBackup = settings.CompressionEnabled;
+        }
 
-            BackupHistory = new ObservableCollection<BackupHistoryItem>(
-                await backupService.GetBackupHistoryAsync(new BackupHistoryFilter
-                {
-                    SearchText = SearchText,
-                    Status = SelectedStatus,
-                    VerificationStatus = SelectedVerificationStatus,
-                    FromDate = FromDate,
-                    ToDate = ToDate,
-                    CreatedBy = CreatedBy
-                }));
-            Summary = await backupService.GetBackupStatusSummaryAsync();
-            await LoadAutomaticBackupAsync();
-            await LoadOwnershipStatusAsync();
-            await LoadRelocationStatusAsync();
-            StatusMessage = $"{BackupHistory.Count} backup history record(s) loaded.";
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Unable to load backup history: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        var selectedId = SelectedBackup?.BackupHistoryId;
+        BackupHistory = new ObservableCollection<BackupHistoryItem>(
+            await backupService.GetBackupHistoryAsync(new BackupHistoryFilter
+            {
+                SearchText = SearchText,
+                Status = MemberOptions.Selected(SelectedStatus),
+                VerificationStatus = MemberOptions.Selected(SelectedVerificationStatus),
+                FromDate = FromDate,
+                ToDate = ToDate,
+                CreatedBy = CreatedBy
+            }));
+        SelectedBackup = BackupHistory.FirstOrDefault(item => item.BackupHistoryId == selectedId);
+        Summary = await backupService.GetBackupStatusSummaryAsync();
+        await LoadAutomaticBackupAsync();
+        await LoadOwnershipStatusAsync();
+        await LoadRelocationStatusAsync();
     }
 
     [RelayCommand]
-    private async Task CreateBackupAsync()
+    private void ChooseDestinationFolder() =>
+        DestinationFolder = ChooseFolder(DestinationFolder) ?? DestinationFolder;
+
+    [RelayCommand]
+    private void ChooseAutomaticFolder() =>
+        AutomaticBackupDestinationFolder = ChooseFolder(AutomaticBackupDestinationFolder) ?? AutomaticBackupDestinationFolder;
+
+    private static string? ChooseFolder(string current)
     {
-        IsBusy = true;
-        try
+        var dialog = new OpenFolderDialog { Title = "Choose the backup folder" };
+        if (Directory.Exists(current))
         {
-            var user = authenticationService.CurrentUser;
-            var result = await backupService.CreateBackupAsync(new BackupRequest
-            {
-                RequestedByUserId = user?.Id ?? 0,
-                RequestedByUserName = user?.FullName ?? string.Empty,
-                DestinationFolder = DestinationFolder,
-                IncludeTimestamp = true,
-                IncludeMetadataFile = true,
-                VerifyAfterCreation = VerifyAfterCreation,
-                CompressBackup = CompressBackup,
-                Reason = Reason
-            });
-            StatusMessage = result.Succeeded
-                ? $"{result.Message} {result.BackupFilePath}"
-                : result.ErrorMessage ?? result.Message;
-            if (result.Succeeded)
-            {
-                Reason = string.Empty;
-            }
-            await RefreshAsync();
+            dialog.InitialDirectory = current;
         }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Backup creation failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+
+        return dialog.ShowDialog() == true ? dialog.FolderName : null;
     }
 
     [RelayCommand]
-    private async Task VerifySelectedAsync()
+    private Task CreateBackupAsync() => RunAsync(async () =>
     {
-        if (SelectedBackup == null)
+        var result = await backupService.CreateBackupAsync(new BackupRequest
         {
-            StatusMessage = "Select a backup first.";
-            return;
+            RequestedByUserId = authenticationService.RequireUserId(),
+            RequestedByUserName = authenticationService.CurrentUser!.FullName,
+            DestinationFolder = DestinationFolder,
+            IncludeTimestamp = true,
+            IncludeMetadataFile = true,
+            VerifyAfterCreation = VerifyAfterCreation,
+            CompressBackup = CompressBackup,
+            Reason = Reason
+        });
+        if (result.Succeeded)
+        {
+            Reason = string.Empty;
         }
 
-        IsBusy = true;
-        try
-        {
-            var result = await backupService.VerifyBackupAsync(
-                SelectedBackup.BackupFilePath,
-                SelectedBackup.BackupHistoryId);
-            StatusMessage = result.Succeeded
-                ? result.Message
-                : result.ErrorMessage ?? result.Message;
-            await RefreshAsync();
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Backup verification failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
+        await LoadAsync();
+        Report(result.Succeeded, $"{result.Message} {result.BackupFilePath}", result.ErrorMessage ?? result.Message);
+    }, "The backup was not created.");
+
+    private bool HasSelection() => SelectedBackup != null;
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task VerifySelectedAsync() => RunAsync(async () =>
+    {
+        var result = await backupService.VerifyBackupAsync(
+            SelectedBackup!.BackupFilePath,
+            SelectedBackup.BackupHistoryId);
+        await LoadAsync();
+        Report(result.Succeeded, result.Message, result.ErrorMessage);
+    }, "The backup was not verified.");
 
     [RelayCommand]
-    private async Task OpenBackupFolderAsync()
+    private Task OpenBackupFolderAsync() => OpenFolderAsync(
+        SelectedBackup == null ? DestinationFolder : Path.GetDirectoryName(SelectedBackup.BackupFilePath));
+
+    [RelayCommand]
+    private Task OpenAutomaticBackupFolderAsync() => OpenFolderAsync(AutomaticBackupDestinationFolder);
+
+    private Task OpenFolderAsync(string? folder) => RunAsync(async () =>
     {
-        var folder = SelectedBackup == null
-            ? DestinationFolder
-            : Path.GetDirectoryName(SelectedBackup.BackupFilePath);
         var result = await backupService.OpenBackupFolderAsync(folder);
-        StatusMessage = result.Succeeded
-            ? result.Message
-            : result.ErrorMessage ?? result.Message;
-    }
+        Report(result.Succeeded, result.Message, result.ErrorMessage);
+    }, "The folder could not be opened.");
 
-    [RelayCommand]
-    private async Task ViewDetailsAsync()
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void ViewDetails()
     {
-        if (SelectedBackup == null)
+        var item = SelectedBackup!;
+        promptService.ShowSlip("Backup Details", new List<SlipLine>
         {
-            StatusMessage = "Select a backup first.";
-            return;
-        }
-        await dialogService.ShowBackupDetailsAsync(SelectedBackup);
+            new("File name", item.BackupFileName),
+            new("Status", Labels.Split(item.Status)),
+            new("Verification", Labels.Split(item.VerificationStatus)),
+            new("Created", item.CreatedAt.ToLocalTime().ToString("dd-MMM-yyyy hh:mm tt")),
+            new("Verified", item.VerifiedAt?.ToLocalTime().ToString("dd-MMM-yyyy hh:mm tt") ?? string.Empty),
+            new("Created by", item.CreatedBy),
+            new("Size", $"{item.BackupSizeBytes / 1024d:N0} KB"),
+            new("Reason", item.Reason),
+            new("Backup file", item.BackupFilePath),
+            new("Compressed file", item.CompressedFilePath),
+            new("Checksum (SHA 256)", item.ChecksumSha256),
+            new("Problem", item.ErrorMessage)
+        }.Where(line => !string.IsNullOrWhiteSpace(line.Value)).ToList());
     }
 
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task RestoreSelectedAsync() =>
+        restoreDialogService.ShowRestorePreviewAsync(SelectedBackup!.BackupFilePath);
+
     [RelayCommand]
-    private async Task RestoreSelectedAsync()
+    private Task ClearFiltersAsync()
     {
-        if (SelectedBackup == null)
-        {
-            StatusMessage = "Select a backup first.";
-            return;
-        }
-
-        await restoreDialogService.ShowRestorePreviewAsync(SelectedBackup.BackupFilePath);
-        StatusMessage = "Restore preview closed. Refresh Restore to view any staged attempt.";
+        SearchText = CreatedBy = string.Empty;
+        SelectedStatus = SelectedVerificationStatus = MemberOptions.Any;
+        FromDate = ToDate = null;
+        return RefreshAsync();
     }
 
-    [RelayCommand]
-    private async Task ClearFiltersAsync()
+    // ==========================================
+    // AUTOMATIC BACKUP
+    // ==========================================
+    [RelayCommand(CanExecute = nameof(CanManageAutomaticBackups))]
+    private Task SaveSchedulerSettingsAsync() => RunAsync(async () =>
     {
-        SearchText = string.Empty;
-        SelectedStatus = string.Empty;
-        SelectedVerificationStatus = string.Empty;
-        FromDate = null;
-        ToDate = null;
-        CreatedBy = string.Empty;
-        await RefreshAsync();
-    }
+        ApplyAutomaticSettings(
+            await automaticBackupSchedulerService.UpdateSchedulerSettingsAsync(CreateAutomaticSettings()));
+        await LoadAutomaticStatusAsync();
+        StatusMessage = "The automatic backup settings were saved.";
+    }, "The settings were not saved.");
 
-    [RelayCommand]
-    private async Task RefreshSchedulerStatusAsync()
+    [RelayCommand(CanExecute = nameof(CanManageAutomaticBackups))]
+    private Task RunAutomaticBackupNowAsync() => RunAsync(async () =>
     {
-        IsBusy = true;
-        try
-        {
-            await LoadAutomaticBackupAsync();
-            StatusMessage = "Automatic backup settings and status refreshed.";
-        }
-        catch (Exception ex)
-        {
-            StatusMessage =
-                $"Unable to refresh automatic backup status: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
+        var result = await automaticBackupSchedulerService.RunBackupNowAsync();
+        await LoadAsync();
+        Report(result.Succeeded, $"{result.Message} {result.BackupFilePath}", result.ErrorMessage ?? result.Message);
+    }, "The backup was not created.");
 
     [RelayCommand]
-    private async Task SaveSchedulerSettingsAsync()
+    private Task PreviewRetentionAsync() => RunAsync(LoadRetentionAsync, "The old backups could not be listed.");
+
+    private async Task LoadRetentionAsync()
     {
-        if (!CanManageAutomaticBackups)
-        {
-            StatusMessage =
-                "The current user cannot update automatic backup settings.";
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            var saved =
-                await automaticBackupSchedulerService.UpdateSchedulerSettingsAsync(
-                    CreateAutomaticSettings());
-            ApplyAutomaticSettings(saved);
-            StatusMessage = "Automatic backup settings saved.";
-            await LoadAutomaticStatusAsync();
-        }
-        catch (Exception ex)
-        {
-            StatusMessage =
-                $"Unable to save automatic backup settings: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        var result = await automaticBackupSchedulerService.PreviewRetentionAsync();
+        RetentionCandidates = new ObservableCollection<BackupRetentionCandidate>(result.Candidates);
+        RetentionCandidateCount = result.CandidateCount;
+        RetentionCandidateBytes = result.TotalSizeBytes;
+        Report(result.Succeeded, result.Message, result.ErrorMessage);
     }
 
-    [RelayCommand]
-    private async Task RunAutomaticBackupNowAsync()
-    {
-        if (!CanManageAutomaticBackups)
-        {
-            StatusMessage =
-                "The current user cannot run automatic backups.";
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            var result =
-                await automaticBackupSchedulerService.RunBackupNowAsync();
-            StatusMessage = result.Succeeded
-                ? $"{result.Message} {result.BackupFilePath}"
-                : result.ErrorMessage ?? result.Message;
-            await RefreshAsync();
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Automatic backup failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task PreviewRetentionAsync()
-    {
-        IsBusy = true;
-        try
-        {
-            var result =
-                await automaticBackupSchedulerService.PreviewRetentionAsync();
-            RetentionCandidates =
-                new ObservableCollection<BackupRetentionCandidate>(
-                    result.Candidates);
-            RetentionCandidateCount = result.CandidateCount;
-            RetentionCandidateBytes = result.TotalSizeBytes;
-            StatusMessage = result.Succeeded
-                ? result.Message
-                : result.ErrorMessage ?? result.Message;
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Retention preview failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanManageAutomaticBackups))]
     private async Task ApplyRetentionAsync()
     {
-        if (!CanManageAutomaticBackups)
-        {
-            StatusMessage =
-                "The current user cannot apply backup retention.";
-            return;
-        }
         if (!AutomaticBackupRetentionEnabled)
         {
-            StatusMessage = "Enable and save retention before applying it.";
+            Report(false, "Turn on the clean up of old backups and save the settings first.");
             return;
         }
 
-        if (RetentionCandidates.Count == 0)
+        await PreviewRetentionAsync();
+        if (ErrorMessage.Length > 0 || RetentionCandidateCount == 0)
         {
-            await PreviewRetentionAsync();
-        }
-        if (AutomaticBackupDeletePhysicalFiles &&
-            !dialogService.ConfirmPhysicalRetentionDeletion(
-                RetentionCandidateCount,
-                RetentionCandidateBytes))
-        {
-            StatusMessage = "Physical backup deletion was cancelled.";
             return;
         }
 
-        IsBusy = true;
-        try
+        var files = AutomaticBackupDeletePhysicalFiles
+            ? $"The files ({RetentionCandidateBytes / 1024d:N0} KB) are deleted permanently. The live database, safety copies and files outside the backup folder stay protected."
+            : "The files stay on the disk.";
+        if (!promptService.Confirm(
+                "Clean up old backups",
+                $"{RetentionCandidateCount} old backup record(s) will be archived. {files}",
+                "Clean up",
+                isDangerous: true))
         {
-            var result =
-                await automaticBackupSchedulerService.ApplyRetentionAsync();
-            StatusMessage = result.Succeeded
-                ? result.Message
-                : result.ErrorMessage ?? result.Message;
-            await RefreshAsync();
-            RetentionCandidates = [];
-            RetentionCandidateCount = 0;
-            RetentionCandidateBytes = 0;
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Retention failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task OpenAutomaticBackupFolderAsync()
-    {
-        var result = await backupService.OpenBackupFolderAsync(
-            AutomaticBackupDestinationFolder);
-        StatusMessage = result.Succeeded
-            ? result.Message
-            : result.ErrorMessage ?? result.Message;
-    }
-
-    [RelayCommand]
-    private async Task RefreshOwnershipStatusAsync()
-    {
-        IsBusy = true;
-        try
-        {
-            await LoadOwnershipStatusAsync();
-            StatusMessage = "Ownership status refreshed.";
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Unable to refresh ownership status: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task CleanupStaleLockFilesAsync()
-    {
-        if (!CanCleanupOwnershipLocks)
-        {
-            StatusMessage =
-                "The current user cannot cleanup stale ownership lock files.";
             return;
         }
 
-        IsBusy = true;
-        try
+        await RunAsync(async () =>
         {
-            var cleaned = await databaseOwnershipService.CleanupStaleLockFilesAsync();
-            await LoadOwnershipStatusAsync();
-            StatusMessage =
-                $"Stale ownership cleanup completed. {cleaned} lock file(s) removed.";
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Ownership cleanup failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+            var result = await automaticBackupSchedulerService.ApplyRetentionAsync();
+            await LoadAsync();
+            await LoadRetentionAsync();
+            Report(result.Succeeded, result.Message, result.ErrorMessage);
+        }, "The old backups were not cleaned up.");
     }
+
+    // ==========================================
+    // LOCKS AND DATABASE LOCATION
+    // ==========================================
+    [RelayCommand]
+    private Task RefreshOwnershipStatusAsync() =>
+        RunAsync(LoadOwnershipStatusAsync, "The lock status could not be read.");
+
+    [RelayCommand(CanExecute = nameof(CanCleanupOwnershipLocks))]
+    private Task CleanupStaleLockFilesAsync() => RunAsync(async () =>
+    {
+        var cleaned = await databaseOwnershipService.CleanupStaleLockFilesAsync();
+        await LoadOwnershipStatusAsync();
+        StatusMessage = $"{cleaned} old lock file(s) were removed.";
+    }, "The old lock files were not removed.");
 
     [RelayCommand]
-    private async Task PreviewDatabaseRelocationAsync()
+    private Task PreviewDatabaseRelocationAsync() => RunAsync(async () =>
     {
-        IsBusy = true;
-        try
-        {
-            var preview = await databaseRelocationService.PreviewRelocationAsync();
-            ApplyRelocationPreview(preview);
-            RelocationMessage = preview.Message +
-                (preview.BlockingReasons.Count == 0
-                    ? string.Empty
-                    : $" {string.Join(" ", preview.BlockingReasons)}");
-            StatusMessage = RelocationMessage;
-        }
-        catch (Exception ex)
-        {
-            RelocationMessage = $"Database relocation preview failed: {ex.Message}";
-            StatusMessage = RelocationMessage;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
+        var preview = await databaseRelocationService.PreviewRelocationAsync();
+        ApplyRelocationPreview(preview);
+        RelocationMessage = string.Join(" ", preview.BlockingReasons.Prepend(preview.Message));
+    }, "The new location could not be checked.");
 
-    [RelayCommand]
-    private async Task RelocateDatabaseAsync()
+    private bool CanRelocate() =>
+        RelocationCanManage && RelocationCanRelocate &&
+        string.Equals(RelocationConfirmationText, "RELOCATE", StringComparison.Ordinal);
+
+    [RelayCommand(CanExecute = nameof(CanRelocate))]
+    private Task RelocateDatabaseAsync() => RunAsync(async () =>
     {
-        if (!RelocationCanManage)
-        {
-            StatusMessage = "The current user cannot relocate the database.";
-            return;
-        }
-        if (!RelocationCanRelocate ||
-            !string.Equals(RelocationConfirmationText, "RELOCATE", StringComparison.Ordinal))
-        {
-            StatusMessage = "Preview must pass and confirmation text must be RELOCATE.";
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            var user = authenticationService.CurrentUser;
-            var result = await databaseRelocationService.RelocateDatabaseAsync(
-                new DatabaseRelocationRequest
-                {
-                    RequestedByUserId = user?.Id ?? 0,
-                    RequestedByUserName = user?.FullName ?? string.Empty,
-                    Reason = RelocationReason,
-                    SourceDatabasePath = RelocationCurrentDatabasePath,
-                    TargetDatabasePath = RelocationTargetDatabasePath,
-                    CreateSafetyBackup = true,
-                    VerifyBeforeMove = true,
-                    VerifyAfterMove = true,
-                    EnableReleaseDataRootAfterMove = RelocationEnableReleaseDataRootAfterMove,
-                    ConfirmationText = RelocationConfirmationText
-                });
-            RelocationMessage = result.Succeeded
-                ? result.Message
-                : result.ErrorMessage ?? result.Message;
-            StatusMessage = RelocationMessage;
-            await LoadRelocationStatusAsync();
-        }
-        catch (Exception ex)
-        {
-            RelocationMessage = $"Database relocation failed: {ex.Message}";
-            StatusMessage = RelocationMessage;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
+        var result = await databaseRelocationService.RelocateDatabaseAsync(
+            new DatabaseRelocationRequest
+            {
+                RequestedByUserId = authenticationService.RequireUserId(),
+                RequestedByUserName = authenticationService.CurrentUser!.FullName,
+                Reason = RelocationReason,
+                SourceDatabasePath = RelocationCurrentDatabasePath,
+                TargetDatabasePath = RelocationTargetDatabasePath,
+                CreateSafetyBackup = true,
+                VerifyBeforeMove = true,
+                VerifyAfterMove = true,
+                EnableReleaseDataRootAfterMove = RelocationEnableReleaseDataRootAfterMove,
+                ConfirmationText = RelocationConfirmationText
+            });
+        await LoadRelocationStatusAsync();
+        RelocationMessage = result.Succeeded ? result.Message : result.ErrorMessage ?? result.Message;
+        Report(result.Succeeded, result.Message, result.ErrorMessage);
+    }, "The database was not copied.");
 
     private async Task LoadAutomaticBackupAsync()
     {
@@ -547,9 +369,12 @@ public partial class BackupManagementViewModel(
     {
         var status =
             await automaticBackupSchedulerService.GetSchedulerStatusAsync();
-        AutomaticBackupLastRunAt = status.LastRunAt;
-        AutomaticBackupLastSuccessAt = status.LastSuccessAt;
-        AutomaticBackupLastFailureAt = status.LastFailureAt;
+        AutomaticBackupLastRunAt = status.LastRunAt?.ToLocalTime();
+        AutomaticBackupLastSuccessAt = status.LastSuccessAt?.ToLocalTime();
+        AutomaticBackupNextRun = !status.Enabled
+            ? "Turned off"
+            : status.LastRunAt?.ToLocalTime().AddHours(status.IntervalHours).ToString("dd-MMM-yyyy hh:mm tt") ?? "Soon after the next start";
+        AutomaticBackupLastFailureAt = status.LastFailureAt?.ToLocalTime();
         AutomaticBackupLastMessage = status.LastMessage;
         AutomaticBackupIsRunning = status.IsRunning;
         CanManageAutomaticBackups = status.CanManage;
@@ -614,9 +439,8 @@ public partial class BackupManagementViewModel(
         {
             Enabled = AutomaticBackupEnabled,
             RunOnStartup = AutomaticBackupRunOnStartup,
-            IntervalHours = AutomaticBackupIntervalHours,
-            InitialDelaySeconds =
-                AutomaticBackupInitialDelaySeconds,
+            IntervalHours = ReadNumber(AutomaticBackupIntervalHours, "Interval"),
+            InitialDelaySeconds = ReadNumber(AutomaticBackupInitialDelaySeconds, "Start delay"),
             Compress = AutomaticBackupCompress,
             VerifyAfterCreation =
                 AutomaticBackupVerifyAfterCreation,
@@ -624,22 +448,25 @@ public partial class BackupManagementViewModel(
                 AutomaticBackupDestinationFolder,
             RetentionEnabled =
                 AutomaticBackupRetentionEnabled,
-            RetentionDays =
-                AutomaticBackupRetentionDays,
-            MaxHistoryRows =
-                AutomaticBackupMaxHistoryRows,
+            RetentionDays = ReadNumber(AutomaticBackupRetentionDays, "Days to keep"),
+            MaxHistoryRows = ReadNumber(AutomaticBackupMaxHistoryRows, "Records to keep"),
             DeletePhysicalFiles =
                 AutomaticBackupDeletePhysicalFiles
         };
+
+    private static int ReadNumber(string text, string label) =>
+        int.TryParse(text, out var value) && value >= 0
+            ? value
+            : throw new InvalidOperationException($"{label}: enter a whole number.");
 
     private void ApplyAutomaticSettings(
         AutomaticBackupSchedulerSettings settings)
     {
         AutomaticBackupEnabled = settings.Enabled;
         AutomaticBackupRunOnStartup = settings.RunOnStartup;
-        AutomaticBackupIntervalHours = settings.IntervalHours;
+        AutomaticBackupIntervalHours = settings.IntervalHours.ToString();
         AutomaticBackupInitialDelaySeconds =
-            settings.InitialDelaySeconds;
+            settings.InitialDelaySeconds.ToString();
         AutomaticBackupCompress = settings.Compress;
         AutomaticBackupVerifyAfterCreation =
             settings.VerifyAfterCreation;
@@ -648,9 +475,9 @@ public partial class BackupManagementViewModel(
         AutomaticBackupRetentionEnabled =
             settings.RetentionEnabled;
         AutomaticBackupRetentionDays =
-            settings.RetentionDays;
+            settings.RetentionDays.ToString();
         AutomaticBackupMaxHistoryRows =
-            settings.MaxHistoryRows;
+            settings.MaxHistoryRows.ToString();
         AutomaticBackupDeletePhysicalFiles =
             settings.DeletePhysicalFiles;
     }

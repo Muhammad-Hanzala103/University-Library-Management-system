@@ -1,11 +1,12 @@
 using System.Windows;
 
-namespace KicsitLibrary.Desktop.Views;
-
-public partial class AuditRecordFormWindow : Window
+namespace KicsitLibrary.Desktop.Views
 {
-    public AuditRecordFormWindow()
+    public partial class AuditRecordFormWindow : Window
     {
-        InitializeComponent();
+        public AuditRecordFormWindow()
+        {
+            InitializeComponent();
+        }
     }
 }

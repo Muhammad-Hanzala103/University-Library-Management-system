@@ -164,7 +164,8 @@ namespace KicsitLibrary.Services.Notifications
             {
                 var items = await GetOverdueItemsAsync(
                     cancellationToken: cancellationToken);
-                foreach (var item in items)
+                // The list also shows late returns. Only material that is still out needs a reminder.
+                foreach (var item in items.Where(item => !item.IsReturned))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     result.Add(await CreateReminderForItemAsync(
@@ -207,7 +208,7 @@ namespace KicsitLibrary.Services.Notifications
             int? userId = null)
         {
             var item = (await GetOverdueItemsAsync())
-                .FirstOrDefault(overdue => overdue.IssueRecordId == issueRecordId);
+                .FirstOrDefault(overdue => overdue.IssueRecordId == issueRecordId && !overdue.IsReturned);
             if (item == null)
             {
                 return new OverdueProcessingResult

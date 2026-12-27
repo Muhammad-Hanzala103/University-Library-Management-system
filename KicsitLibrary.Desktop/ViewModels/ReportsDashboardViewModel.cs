@@ -1,14 +1,25 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Desktop.Helpers;
+using KicsitLibrary.Desktop.Services;
 using KicsitLibrary.Reports.Contracts;
 using KicsitLibrary.Reports.Models;
 
 namespace KicsitLibrary.Desktop.ViewModels;
 
-public partial class ReportsDashboardViewModel : ObservableObject
+public partial class ReportsDashboardViewModel : PageViewModel, INavigationTarget, IFinancialYearAware
 {
     private static readonly string[] CategoryOrder =
     [
@@ -24,18 +35,33 @@ public partial class ReportsDashboardViewModel : ObservableObject
     private readonly IReportService _reportService;
     private readonly IReportExportService _reportExportService;
     private readonly IAuthenticationService _authenticationService;
-    private readonly IReadOnlyList<ReportDefinition> _allReports;
+    private ReportFilterInputViewModel? _yearDates;
+    private bool _isReady;
 
-    public ObservableCollection<ReportCategoryGroup> ReportGroups { get; } = [];
+    /// <summary>Every report, grouped by category and narrowed by the search text.</summary>
+    public ICollectionView Reports { get; }
     public ObservableCollection<ReportFilterInputViewModel> FilterInputs { get; } = [];
-    public ReportPreviewViewModel Preview { get; } = new();
+    public FinancialYearSelector FinancialYear => FinancialYearSelector.Current;
 
-    [ObservableProperty] private ReportDefinition? _selectedReport;
     [ObservableProperty] private string _reportSearchText = string.Empty;
-    [ObservableProperty] private int _visibleReportCount;
-    [ObservableProperty] private bool _isBusy;
-    [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private string _errorMessage = string.Empty;
+    [ObservableProperty] private ReportDefinition? _selectedReport;
+    [ObservableProperty] private bool _hasFinancialYear;
+    [ObservableProperty] private bool _useFinancialYear = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRows))]
+    [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    [NotifyPropertyChangedFor(nameof(Metrics))]
+    [NotifyCanExecuteChangedFor(nameof(ExportCommand))]
+    private ReportResult? _result;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(OpenExportCommand))]
+    private string _exportedFile = string.Empty;
+
+    public bool HasRows => Result?.Rows.Count > 0;
+    public bool IsEmpty => Result?.Rows.Count == 0;
+    public IEnumerable<KeyValuePair<string, string>> Metrics => Result?.SummaryItems ?? Enumerable.Empty<KeyValuePair<string, string>>();
 
     public ReportsDashboardViewModel(
         IReportService reportService,
@@ -43,199 +69,181 @@ public partial class ReportsDashboardViewModel : ObservableObject
         IAuthenticationService authenticationService)
     {
         _reportService = reportService ?? throw new ArgumentNullException(nameof(reportService));
-        _reportExportService = reportExportService ??
-            throw new ArgumentNullException(nameof(reportExportService));
-        _authenticationService = authenticationService ??
-            throw new ArgumentNullException(nameof(authenticationService));
-        _allReports = _reportService.GetDefinitions();
-        RebuildReportGroups();
-        SelectedReport = _allReports.FirstOrDefault();
-        BuildFilterInputs();
-        _ = RefreshPreviewAsync();
+        _reportExportService = reportExportService ?? throw new ArgumentNullException(nameof(reportExportService));
+        _authenticationService = authenticationService ?? throw new ArgumentNullException(nameof(authenticationService));
+        var reports = _reportService.GetDefinitions()
+            .OrderBy(report => Array.IndexOf(CategoryOrder, report.Category) is >= 0 and var index ? index : int.MaxValue)
+            .ThenBy(report => report.Title)
+            .ToList();
+        Reports = new ListCollectionView(reports)
+        {
+            Filter = item => MatchesSearch((ReportDefinition)item)
+        };
+        Reports.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ReportDefinition.Category)));
+        SelectedReport = reports.FirstOrDefault();
     }
 
-    partial void OnReportSearchTextChanged(string value)
+    public Task OnNavigatedToAsync(object? parameter)
     {
-        RebuildReportGroups();
+        _isReady = true;
+        return RefreshAsync();
     }
+
+    public Task ApplyFinancialYearAsync(string financialYear)
+    {
+        ApplyYear();
+        return HasFinancialYear && UseFinancialYear ? RefreshAsync() : Task.CompletedTask;
+    }
+
+    private bool MatchesSearch(ReportDefinition report)
+    {
+        var term = ReportSearchText.Trim();
+        return term.Length == 0 ||
+               report.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+               report.Description.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+               report.Category.Contains(term, StringComparison.OrdinalIgnoreCase);
+    }
+
+    partial void OnReportSearchTextChanged(string value) => Reports.Refresh();
 
     partial void OnSelectedReportChanged(ReportDefinition? value)
     {
-        BuildFilterInputs();
+        if (value == null)
+        {
+            // The search hid the selected report. The preview stays until another one is chosen.
+            return;
+        }
+
+        BuildFilterInputs(value);
+        Result = null;
+        ExportedFile = string.Empty;
+        if (_isReady)
+        {
+            _ = RefreshAsync();
+        }
+    }
+
+    partial void OnUseFinancialYearChanged(bool value)
+    {
+        ApplyYear();
+        if (_isReady)
+        {
+            _ = RefreshAsync();
+        }
+    }
+
+    private void BuildFilterInputs(ReportDefinition report)
+    {
+        FilterInputs.Clear();
+        foreach (var filter in report.Filters)
+        {
+            FilterInputs.Add(new ReportFilterInputViewModel(filter));
+        }
+
+        _yearDates = FilterInputs.FirstOrDefault(input => input.IsDateRange);
+        HasFinancialYear = _yearDates != null || FilterInputs.Any(input => input.IsFinancialYear);
+        ApplyYear();
+    }
+
+    /// <summary>Puts the selected financial year into the filters, so the dates that apply stay visible.</summary>
+    private void ApplyYear()
+    {
+        if (!HasFinancialYear)
+        {
+            return;
+        }
+
+        var year = FinancialYear.Year;
+        if (FilterInputs.FirstOrDefault(input => input.IsFinancialYear) is { } yearInput)
+        {
+            yearInput.TextValue = UseFinancialYear ? year : string.Empty;
+        }
+        else if (_yearDates != null)
+        {
+            FinancialYearState.TryGetRange(year, out var start, out var end);
+            _yearDates.FromDate = UseFinancialYear ? start : null;
+            _yearDates.ToDate = UseFinancialYear ? end : null;
+        }
     }
 
     [RelayCommand]
-    private async Task SelectReportAsync(ReportDefinition report)
+    public Task RefreshAsync() => RunAsync(async () =>
     {
-        SelectedReport = report;
-        await RefreshPreviewAsync();
-    }
-
-    [RelayCommand]
-    private async Task RefreshPreviewAsync()
-    {
-        if (SelectedReport == null)
+        if (SelectedReport is not { } report)
         {
             ErrorMessage = "Select a report first.";
             return;
         }
 
-        if (!TryBuildFilters(out var filters, out var validationError))
+        var filters = new List<ReportFilter>();
+        foreach (var input in FilterInputs)
         {
-            ErrorMessage = validationError;
-            return;
+            if (!input.TryCreateFilter(out var filter, out var problem))
+            {
+                ErrorMessage = problem;
+                return;
+            }
+
+            filters.Add(filter);
         }
 
-        IsBusy = true;
-        ErrorMessage = string.Empty;
-        try
-        {
-            var result = await _reportService.GenerateAsync(
-                SelectedReport.Key,
-                filters,
-                _authenticationService.CurrentUser?.FullName ?? "Unknown User");
-            Preview.SetResult(result);
-            StatusMessage = $"{result.ReportTitle}: {result.TotalCount} record(s) loaded.";
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = $"Unable to generate report preview: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
+        Result = null;
+        ExportedFile = string.Empty;
+        Result = await _reportService.GenerateAsync(
+            report.Key,
+            filters,
+            _authenticationService.CurrentUser?.FullName ?? string.Empty);
+    }, "The report could not be created.");
 
     [RelayCommand]
-    private async Task ClearFiltersAsync()
+    private Task ClearFiltersAsync()
     {
         foreach (var input in FilterInputs)
         {
             input.Clear();
         }
-        await RefreshPreviewAsync();
+
+        if (UseFinancialYear && HasFinancialYear)
+        {
+            UseFinancialYear = false;
+            return Task.CompletedTask;
+        }
+
+        return RefreshAsync();
     }
 
-    [RelayCommand]
-    private Task ExportCsvAsync() => ExportAsync(ReportFormat.CSV);
+    private bool HasResult() => Result != null;
 
-    [RelayCommand]
-    private Task ExportExcelAsync() => ExportAsync(ReportFormat.Excel);
-
-    [RelayCommand]
-    private Task ExportPdfAsync() => ExportAsync(ReportFormat.PDF);
-
-    private async Task ExportAsync(ReportFormat format)
+    [RelayCommand(CanExecute = nameof(HasResult))]
+    private Task ExportAsync(string format) => RunAsync(async () =>
     {
-        IsBusy = true;
-        ErrorMessage = string.Empty;
+        var result = await _reportExportService.ExportAsync(
+            Result!,
+            new ReportExportRequest { Format = Enum.Parse<ReportFormat>(format) },
+            _authenticationService.CurrentUser?.Id);
+        ExportedFile = result.Succeeded ? result.FilePath ?? string.Empty : string.Empty;
+        Report(result.Succeeded, $"Saved as {result.FilePath}", result.ErrorMessage ?? result.Message);
+    }, "The report was not exported.");
+
+    private bool HasExport() => ExportedFile.Length > 0;
+
+    [RelayCommand(CanExecute = nameof(HasExport))]
+    private void OpenExport()
+    {
         try
         {
-            if (Preview.CurrentResult == null)
+            if (!File.Exists(ExportedFile))
             {
-                await RefreshPreviewAsync();
+                throw new FileNotFoundException("The exported file was moved or deleted.");
             }
 
-            if (Preview.CurrentResult == null)
-            {
-                ErrorMessage = "Report preview could not be generated.";
-                return;
-            }
-
-            var result = await _reportExportService.ExportAsync(
-                Preview.CurrentResult,
-                new ReportExportRequest { Format = format },
-                _authenticationService.CurrentUser?.Id);
-            if (result.Succeeded)
-            {
-                StatusMessage = result.Message;
-            }
-            else
-            {
-                ErrorMessage = result.ErrorMessage ?? result.Message;
-            }
+            Process.Start(new ProcessStartInfo(ExportedFile) { UseShellExecute = true });
         }
         catch (Exception ex)
         {
-            ErrorMessage = $"{format} export failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
+            Report(false, $"The file could not be opened. {ex.Message}");
         }
     }
-
-    private void RebuildReportGroups()
-    {
-        var matching = _allReports
-            .Where(report =>
-                string.IsNullOrWhiteSpace(ReportSearchText) ||
-                report.Title.Contains(ReportSearchText, StringComparison.OrdinalIgnoreCase) ||
-                report.Description.Contains(ReportSearchText, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        VisibleReportCount = matching.Count;
-        ReportGroups.Clear();
-
-        foreach (var category in CategoryOrder)
-        {
-            var reports = matching
-                .Where(report => report.Category == category)
-                .OrderBy(report => report.Title)
-                .ToList();
-            if (reports.Count > 0)
-            {
-                ReportGroups.Add(new ReportCategoryGroup(category, reports));
-            }
-        }
-    }
-
-    private void BuildFilterInputs()
-    {
-        FilterInputs.Clear();
-        if (SelectedReport == null)
-        {
-            return;
-        }
-
-        foreach (var filter in SelectedReport.Filters)
-        {
-            var vm = new ReportFilterInputViewModel(filter);
-            if (filter.Key == "FinancialYear" && string.IsNullOrEmpty(vm.TextValue))
-            {
-                vm.TextValue = Helpers.FinancialYearState.SelectedYear;
-            }
-            FilterInputs.Add(vm);
-        }
-    }
-
-    private bool TryBuildFilters(
-        out IReadOnlyCollection<ReportFilter> filters,
-        out string validationError)
-    {
-        var values = new List<ReportFilter>();
-        foreach (var input in FilterInputs)
-        {
-            if (!input.TryCreateFilter(out var filter, out validationError))
-            {
-                filters = [];
-                return false;
-            }
-            values.Add(filter);
-        }
-
-        filters = values;
-        validationError = string.Empty;
-        return true;
-    }
-}
-
-public sealed class ReportCategoryGroup(
-    string name,
-    IEnumerable<ReportDefinition> reports)
-{
-    public string Name { get; } = name;
-    public IReadOnlyList<ReportDefinition> Reports { get; } = reports.ToList();
 }
 
 public partial class ReportFilterInputViewModel : ObservableObject
@@ -243,13 +251,14 @@ public partial class ReportFilterInputViewModel : ObservableObject
     public ReportFilterInputViewModel(ReportFilter definition)
     {
         Definition = definition;
-        Options = ["", .. definition.Options];
+        Options = [MemberOptions.Any, .. definition.Options];
     }
 
     public ReportFilter Definition { get; }
     public string Label => Definition.Label;
     public IReadOnlyList<string> Options { get; }
-    public bool IsText => Definition.Type == ReportFilterType.Text;
+    public bool IsFinancialYear => Definition.Key == "FinancialYear";
+    public bool IsText => !IsFinancialYear && Definition.Type == ReportFilterType.Text;
     public bool IsDateRange => Definition.Type == ReportFilterType.DateRange;
     public bool IsEnum => Definition.Type == ReportFilterType.Enum;
     public bool IsNumberRange => Definition.Type == ReportFilterType.NumberRange;
@@ -257,7 +266,7 @@ public partial class ReportFilterInputViewModel : ObservableObject
 
     [ObservableProperty] private string _textValue = string.Empty;
     [ObservableProperty] private string _secondaryTextValue = string.Empty;
-    [ObservableProperty] private string _selectedOption = string.Empty;
+    [ObservableProperty] private string _selectedOption = MemberOptions.Any;
     [ObservableProperty] private DateTime? _fromDate;
     [ObservableProperty] private DateTime? _toDate;
     [ObservableProperty] private bool _booleanValue;
@@ -273,7 +282,7 @@ public partial class ReportFilterInputViewModel : ObservableObject
                 value = TextValue;
                 break;
             case ReportFilterType.Enum:
-                value = SelectedOption;
+                value = MemberOptions.Selected(SelectedOption);
                 break;
             case ReportFilterType.Boolean:
                 value = BooleanValue;
@@ -324,7 +333,7 @@ public partial class ReportFilterInputViewModel : ObservableObject
     {
         TextValue = string.Empty;
         SecondaryTextValue = string.Empty;
-        SelectedOption = string.Empty;
+        SelectedOption = MemberOptions.Any;
         FromDate = null;
         ToDate = null;
         BooleanValue = false;

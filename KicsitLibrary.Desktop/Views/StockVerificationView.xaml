@@ -1,7 +1,119 @@
-<UserControl x:Class="KicsitLibrary.Desktop.Views.StockVerificationView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
- <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <Border Style="{StaticResource CardStyle}" Margin="0,0,0,10"><StackPanel><TextBlock Text="Physical Stock Verification" FontSize="22" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}"/><WrapPanel Margin="0,10,0,0"><TextBox Width="170" Text="{Binding SearchText}" Margin="0,0,6,6"/><TextBox Width="105" Text="{Binding Category}" Margin="0,0,6,6"/><TextBox Width="105" Text="{Binding Department}" Margin="0,0,6,6"/><TextBox Width="70" Text="{Binding Rack}" Margin="0,0,6,6"/><TextBox Width="70" Text="{Binding Shelf}" Margin="0,0,6,6"/><CheckBox Content="Mismatch only" IsChecked="{Binding MismatchedOnly}" Margin="0,5,8,6"/><CheckBox Content="Unverified only" IsChecked="{Binding UnverifiedOnly}" Margin="0,5,8,6"/><Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,6,6"/><Button Content="Clear" Command="{Binding ClearFiltersCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,6,6"/><Button Content="Start New Session" Command="{Binding StartNewSessionCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,6,6"/></WrapPanel><TextBlock Text="{Binding Summary.MismatchedCount, StringFormat=Mismatches: {0}}"/></StackPanel></Border>
-  <Border Grid.Row="1" Style="{StaticResource CardStyle}"><DataGrid ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" AutoGenerateColumns="False" IsReadOnly="True"><DataGrid.Columns><DataGridTextColumn Header="Accession" Binding="{Binding AccessionNumber}" Width="100"/><DataGridTextColumn Header="Book Title" Binding="{Binding BookTitle}" Width="*"/><DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="100"/><DataGridTextColumn Header="Department" Binding="{Binding Department}" Width="100"/><DataGridTextColumn Header="Rack" Binding="{Binding Rack}" Width="60"/><DataGridTextColumn Header="Shelf" Binding="{Binding Shelf}" Width="60"/><DataGridTextColumn Header="Expected" Binding="{Binding ExpectedStatus}" Width="90"/><DataGridTextColumn Header="Actual" Binding="{Binding ActualStatus}" Width="90"/><DataGridCheckBoxColumn Header="Mismatch" Binding="{Binding IsMismatch}" Width="65"/><DataGridTextColumn Header="Verified At" Binding="{Binding VerifiedAt, StringFormat={}{0:dd-MMM HH:mm}}" Width="105"/><DataGridTextColumn Header="Verified By" Binding="{Binding VerifiedBy}" Width="100"/><DataGridTextColumn Header="Remarks" Binding="{Binding VerificationRemarks}" Width="180"/></DataGrid.Columns></DataGrid></Border>
-  <Border Grid.Row="2" Style="{StaticResource CardStyle}" Margin="0,10,0,0"><StackPanel><WrapPanel><ComboBox Width="120" ItemsSource="{Binding ActualStatuses}" SelectedItem="{Binding ActualStatus}" Margin="0,0,6,6"/><TextBox Width="220" Text="{Binding Remarks}" Margin="0,0,6,6"/><TextBox Width="220" Text="{Binding ReconciliationReason}" Margin="0,0,6,6"/><Button Content="Verify Selected" Command="{Binding VerifySelectedCommand}" ToolTip="Record the observed status for the selected physical copy." Style="{StaticResource PrimaryButton}" Margin="0,0,6,6"/><Button Content="Reconcile Selected" Command="{Binding ReconcileSelectedCommand}" ToolTip="Apply an approved reconciliation with a required reason." Style="{StaticResource SecondaryButton}" Margin="0,0,6,6"/><Button Content="Bulk Mark Unverified" Command="{Binding BulkMarkUnverifiedCommand}" ToolTip="Mark the currently filtered unverified copies in one operation." Style="{StaticResource SecondaryButton}" Margin="0,0,6,6"/><Button Content="Complete Session" Command="{Binding CompleteSessionCommand}" ToolTip="Close the active stock verification session and preserve its results." Style="{StaticResource PrimaryButton}" Margin="0,0,6,6"/><Button Content="Details" Command="{Binding ViewDetailsCommand}" ToolTip="Open verification history for the selected copy." Style="{StaticResource SecondaryButton}" Margin="0,0,6,6"/><Button Content="Export Excel" Command="{Binding ExportCommand}" ToolTip="Export the current stock verification results to Excel." Style="{StaticResource PrimaryButton}" Margin="0,0,6,6"/></WrapPanel><TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"/></StackPanel></Border>
- </Grid>
+<UserControl x:Class="KicsitLibrary.Desktop.Views.StockVerificationView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:KicsitLibrary.Desktop"
+             xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers">
+    <ScrollViewer helpers:PageLayout.MinContentHeight="700" Style="{StaticResource PageScrollStyle}">
+        <Grid Margin="24,16,24,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <StackPanel>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MessagesTemplate}" Focusable="False"/>
+                <UniformGrid Columns="6">
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Copies" Content="{Binding Summary.TotalCopies}"/>
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Matched" Content="{Binding Summary.MatchedCount}"/>
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Mismatch" Content="{Binding Summary.MismatchedCount}"/>
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Not verified" Content="{Binding Summary.UnverifiedCount}"/>
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Missing" Content="{Binding Summary.MissingCount}"/>
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Damaged" Content="{Binding Summary.DamagedCount}" Margin="0,0,0,12"/>
+                </UniformGrid>
+                <WrapPanel>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Search" Width="220">
+                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Accession number or title"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Show" Width="130">
+                        <ComboBox ItemsSource="{Binding ViewOptions}" SelectedItem="{Binding SelectedView}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Category" Width="130">
+                        <TextBox Text="{Binding Category, UpdateSourceTrigger=PropertyChanged}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Department" Width="130">
+                        <TextBox Text="{Binding Department, UpdateSourceTrigger=PropertyChanged}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Rack" Width="80">
+                        <TextBox Text="{Binding Rack, UpdateSourceTrigger=PropertyChanged}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Shelf" Width="80">
+                        <TextBox Text="{Binding Shelf, UpdateSourceTrigger=PropertyChanged}"/>
+                    </HeaderedContentControl>
+                    <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Refresh" Command="{Binding RefreshCommand}" ToolTip="Load the latest records."/>
+                    <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Clear Filters" Command="{Binding ClearFiltersCommand}" ToolTip="Show all records again."/>
+                    <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Start Verification" Command="{Binding StartSessionCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Create a new list of every copy."/>
+                </WrapPanel>
+            </StackPanel>
+            <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <DataGrid ItemsSource="{Binding Items.Items}" SelectedItem="{Binding SelectedItem}">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Accession" Width="140" MinWidth="140" SortMemberPath="AccessionNumber">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding AccessionNumber}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Binding="{Binding BookTitle, Mode=OneWay}" Header="Title" Width="*" MinWidth="170"/>
+                            <DataGridTextColumn Binding="{Binding Category, Mode=OneWay}" Header="Category" Width="120" MinWidth="120"/>
+                            <DataGridTextColumn Binding="{Binding Rack, Mode=OneWay}" Header="Rack" Width="70" MinWidth="70"/>
+                            <DataGridTextColumn Binding="{Binding Shelf, Mode=OneWay}" Header="Shelf" Width="70" MinWidth="70"/>
+                            <DataGridTemplateColumn Header="Expected" Width="100" MinWidth="100" SortMemberPath="ExpectedStatus">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding ExpectedStatus, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Found" Width="100" MinWidth="100" SortMemberPath="ActualStatus">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding ActualStatus, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Verified" Width="150" MinWidth="150" SortMemberPath="VerifiedAt">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding VerifiedAt, Converter={local:LocalTimeConverter}, ConverterParameter='dd-MMM-yyyy hh:mm tt'}" Style="{StaticResource BaseTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Binding="{Binding VerifiedBy, Mode=OneWay}" Header="By" Width="130" MinWidth="130"/>
+                            <DataGridTextColumn Binding="{Binding VerificationRemarks, Mode=OneWay}" Header="Remarks" Width="*" MinWidth="110"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="No copy to verify. Start a verification or change the filters." Style="{StaticResource EmptyStateTextStyle}" Visibility="{Binding Items.IsEmpty, Converter={local:BooleanToVisibilityConverter}}" IsHitTestVisible="False"/>
+                    <ContentControl Grid.Row="1" Content="{Binding Items}" ContentTemplate="{StaticResource PagerTemplate}" Focusable="False"/>
+                </Grid>
+            </Border>
+            <Border Grid.Row="2" Style="{StaticResource CardStyle}" Margin="0,12,0,0" Padding="18,14,18,4">
+                <StackPanel>
+                    <TextBlock Text="Select a copy, choose what you found on the shelf and verify it." Style="{StaticResource SubtitleTextStyle}" Margin="0,0,0,8"/>
+                    <WrapPanel>
+                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Found status" Width="140">
+                            <ComboBox ItemsSource="{Binding ActualStatuses}" SelectedItem="{Binding ActualStatus}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Remarks" Width="260">
+                            <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Required when the status differs"/>
+                        </HeaderedContentControl>
+                        <Button VerticalAlignment="Bottom" Content="Verify Copy" Command="{Binding VerifyCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Record what you found." Margin="0,0,8,12"/>
+                        <Button VerticalAlignment="Bottom" Content="Update Catalog" Command="{Binding ReconcileCommand}" ToolTip="Also change the copy in the catalog." Margin="0,0,8,12"/>
+                        <Button VerticalAlignment="Bottom" Content="Mark Remaining Missing" Command="{Binding MarkRemainingMissingCommand}" ToolTip="For copies nobody found." Margin="0,0,8,12"/>
+                        <Button VerticalAlignment="Bottom" Content="Complete Verification" Command="{Binding CompleteSessionCommand}" ToolTip="Close this verification." Margin="0,0,8,12"/>
+                    </WrapPanel>
+                    <WrapPanel>
+                        <Button Content="Export CSV" Command="{Binding ExportCommand}" CommandParameter="CSV" ToolTip="Save the records as CSV." Margin="0,0,8,8"/>
+                        <Button Content="Export Excel" Command="{Binding ExportCommand}" CommandParameter="Excel" ToolTip="Save the records as Excel." Margin="0,0,8,8"/>
+                        <Button Content="Export PDF" Command="{Binding ExportCommand}" CommandParameter="PDF" ToolTip="Save the records as PDF." Margin="0,0,8,8"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </ScrollViewer>
 </UserControl>

@@ -50,14 +50,14 @@ namespace KicsitLibrary.Services.Notifications
 
             if (pendingItems.Count == 0) return;
 
-            var twilioTransport = scope.ServiceProvider.GetRequiredService<ISmsTransport>();
-            var infobipTransport = scope.ServiceProvider.GetServices<ISmsTransport>().FirstOrDefault(t => t.GetType() == typeof(InfobipSmsTransport));
+            var twilioTransport = scope.ServiceProvider.GetRequiredService<TwilioSmsTransport>();
+            var infobipTransport = scope.ServiceProvider.GetService<InfobipSmsTransport>();
             var emailTransport = scope.ServiceProvider.GetRequiredService<IEmailTransport>();
 
             // Email Options resolution
             var emailSettings = scope.ServiceProvider.GetRequiredService<IEmailSettingsService>();
             var emailVal = await emailSettings.ValidateAsync();
-            var emailOptions = emailVal.Options;
+            var emailOptions = emailVal.IsValid ? emailVal.Options : null;
 
             foreach (var item in pendingItems)
             {
@@ -154,7 +154,7 @@ namespace KicsitLibrary.Services.Notifications
                             else
                             {
                                 item.Status = QueueMessageStatus.Failed;
-                                item.ErrorMessage = "Email options validation failed.";
+                                item.ErrorMessage = emailVal.Message;
                             }
                             break;
                     }

@@ -1,373 +1,310 @@
 <UserControl x:Class="KicsitLibrary.Desktop.Views.BackupManagementView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Background="Transparent">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,10">
-                <StackPanel>
-                    <TextBlock Text="Verified Local SQLite Backups"
-                               FontSize="22"
-                               FontWeight="Bold"
-                               Foreground="{StaticResource PrimaryBrush}"/>
-                    <WrapPanel Margin="0,10,0,0">
-                        <TextBlock Text="{Binding Summary.TotalBackups, StringFormat=Total: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding Summary.SuccessfulBackups, StringFormat=Successful: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding Summary.FailedBackups, StringFormat=Failed: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding Summary.VerifiedBackups, StringFormat=Verified: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding Summary.LastBackupStatus, StringFormat=Last status: {0}}"/>
-                    </WrapPanel>
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,10">
-                <StackPanel>
-                    <TextBlock Text="Create Manual Backup" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                    <WrapPanel>
-                        <StackPanel Margin="0,0,10,8">
-                            <TextBlock Text="Destination folder"/>
-                            <TextBox Width="360" Text="{Binding DestinationFolder, UpdateSourceTrigger=PropertyChanged}"/>
-                        </StackPanel>
-                        <StackPanel Margin="0,0,10,8">
-                            <TextBlock Text="Reason"/>
-                            <TextBox Width="260" Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}"/>
-                        </StackPanel>
-                        <CheckBox Content="Verify after creation"
-                                  IsChecked="{Binding VerifyAfterCreation}"
-                                  VerticalAlignment="Bottom"
-                                  Margin="0,0,10,12"/>
-                        <CheckBox Content="Create ZIP"
-                                  IsChecked="{Binding CompressBackup}"
-                                  VerticalAlignment="Bottom"
-                                  Margin="0,0,10,12"/>
-                        <Button Content="Create Backup"
-                                ToolTip="Create and optionally verify a new local SQLite backup."
-                                Command="{Binding CreateBackupCommand}"
-                                Style="{StaticResource PrimaryButton}"
-                                VerticalAlignment="Bottom"
-                                Margin="0,0,0,8"/>
-                    </WrapPanel>
-                    <WrapPanel>
-                        <TextBox Width="160" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,6"/>
-                        <ComboBox Width="145" ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}" Margin="0,0,6,6"/>
-                        <ComboBox Width="145" ItemsSource="{Binding VerificationOptions}" SelectedItem="{Binding SelectedVerificationStatus}" Margin="0,0,6,6"/>
-                        <TextBox Width="130" Text="{Binding CreatedBy}" Margin="0,0,6,6"/>
-                        <DatePicker Width="125" SelectedDate="{Binding FromDate}" Margin="0,0,6,6"/>
-                        <DatePicker Width="125" SelectedDate="{Binding ToDate}" Margin="0,0,6,6"/>
-                        <Button Content="Refresh" Command="{Binding RefreshCommand}" ToolTip="Reload backup history and status from the database." Style="{StaticResource PrimaryButton}" Margin="0,0,6,6"/>
-                        <Button Content="Clear Filters" Command="{Binding ClearFiltersCommand}" ToolTip="Reset backup history filters." Style="{StaticResource SecondaryButton}" Margin="0,0,6,6"/>
-                    </WrapPanel>
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,10">
-                <StackPanel>
-                    <TextBlock Text="Automatic Backup Scheduler" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                    <WrapPanel Margin="0,0,0,8">
-                        <TextBlock Text="{Binding AutomaticBackupEnabled, StringFormat=Enabled: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding AutomaticBackupIsRunning, StringFormat=Running: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding AutomaticBackupRetentionEnabled, StringFormat=Retention: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding AutomaticBackupDeletePhysicalFiles, StringFormat=Physical deletion: {0}}"/>
-                    </WrapPanel>
-                    <WrapPanel Margin="0,0,0,8">
-                        <TextBlock Text="{Binding AutomaticBackupLastRunAt, StringFormat=Last run: {0:dd-MMM-yyyy HH:mm}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding AutomaticBackupLastSuccessAt, StringFormat=Last success: {0:dd-MMM-yyyy HH:mm}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding AutomaticBackupLastFailureAt, StringFormat=Last failure: {0:dd-MMM-yyyy HH:mm}}"/>
-                    </WrapPanel>
-                    <TextBlock Text="{Binding AutomaticBackupLastMessage}" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,8"/>
-
-                    <WrapPanel>
-                        <CheckBox Content="Enable automatic backup"
-                                  IsChecked="{Binding AutomaticBackupEnabled}"
-                                  IsEnabled="{Binding CanManageAutomaticBackups}"
-                                  Margin="0,0,14,8"/>
-                        <CheckBox Content="Run on startup"
-                                  IsChecked="{Binding AutomaticBackupRunOnStartup}"
-                                  IsEnabled="{Binding CanManageAutomaticBackups}"
-                                  Margin="0,0,14,8"/>
-                        <CheckBox Content="Create ZIP"
-                                  IsChecked="{Binding AutomaticBackupCompress}"
-                                  IsEnabled="{Binding CanManageAutomaticBackups}"
-                                  Margin="0,0,14,8"/>
-                        <CheckBox Content="Verify after creation"
-                                  IsChecked="{Binding AutomaticBackupVerifyAfterCreation}"
-                                  IsEnabled="{Binding CanManageAutomaticBackups}"
-                                  Margin="0,0,14,8"/>
-                        <CheckBox Content="Enable retention"
-                                  IsChecked="{Binding AutomaticBackupRetentionEnabled}"
-                                  IsEnabled="{Binding CanManageAutomaticBackups}"
-                                  Margin="0,0,14,8"/>
-                        <CheckBox Content="Delete physical files"
-                                  IsChecked="{Binding AutomaticBackupDeletePhysicalFiles}"
-                                  IsEnabled="{Binding CanManageAutomaticBackups}"
-                                  Margin="0,0,14,8"/>
-                    </WrapPanel>
-
-                    <WrapPanel>
-                        <StackPanel Margin="0,0,10,8">
-                            <TextBlock Text="Interval hours"/>
-                            <TextBox Width="120"
-                                     Text="{Binding AutomaticBackupIntervalHours, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding CanManageAutomaticBackups}"/>
-                        </StackPanel>
-                        <StackPanel Margin="0,0,10,8">
-                            <TextBlock Text="Initial delay seconds"/>
-                            <TextBox Width="140"
-                                     Text="{Binding AutomaticBackupInitialDelaySeconds, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding CanManageAutomaticBackups}"/>
-                        </StackPanel>
-                        <StackPanel Margin="0,0,10,8">
-                            <TextBlock Text="Retention days"/>
-                            <TextBox Width="120"
-                                     Text="{Binding AutomaticBackupRetentionDays, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding CanManageAutomaticBackups}"/>
-                        </StackPanel>
-                        <StackPanel Margin="0,0,10,8">
-                            <TextBlock Text="Max history rows"/>
-                            <TextBox Width="130"
-                                     Text="{Binding AutomaticBackupMaxHistoryRows, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding CanManageAutomaticBackups}"/>
-                        </StackPanel>
-                        <StackPanel Margin="0,0,10,8">
-                            <TextBlock Text="Destination folder"/>
-                            <TextBox Width="360"
-                                     Text="{Binding AutomaticBackupDestinationFolder, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding CanManageAutomaticBackups}"/>
-                        </StackPanel>
-                    </WrapPanel>
-
-                    <TextBlock Text="Warning: physical deletion is disabled by default. When enabled, retention still keeps the live database, latest successful backup, restore safety backups, pending restore files, failed verification files, unsupported paths, and files outside the configured backup folder."
-                               TextWrapping="Wrap"
-                               Foreground="{StaticResource DangerBrush}"
-                               Margin="0,0,0,8"/>
-
-                    <WrapPanel>
-                        <Button Content="Run Backup Now"
-                                Command="{Binding RunAutomaticBackupNowCommand}"
-                                IsEnabled="{Binding CanManageAutomaticBackups}"
-                                ToolTip="Run the automatic backup workflow immediately using the configured settings."
-                                Style="{StaticResource PrimaryButton}"
-                                Margin="0,0,8,8"/>
-                        <Button Content="Refresh Status"
-                                Command="{Binding RefreshSchedulerStatusCommand}"
-                                ToolTip="Reload automatic backup settings, permissions, and last-run status."
-                                Style="{StaticResource SecondaryButton}"
-                                Margin="0,0,8,8"/>
-                        <Button Content="Save Scheduler Settings"
-                                Command="{Binding SaveSchedulerSettingsCommand}"
-                                IsEnabled="{Binding CanManageAutomaticBackups}"
-                                ToolTip="Persist automatic backup and retention settings."
-                                Style="{StaticResource PrimaryButton}"
-                                Margin="0,0,8,8"/>
-                        <Button Content="Preview Retention"
-                                Command="{Binding PreviewRetentionCommand}"
-                                ToolTip="List retention candidates and safety reasons before deletion."
-                                Style="{StaticResource SecondaryButton}"
-                                Margin="0,0,8,8"/>
-                        <Button Content="Apply Retention"
-                                Command="{Binding ApplyRetentionCommand}"
-                                IsEnabled="{Binding CanManageAutomaticBackups}"
-                                ToolTip="Apply safe retention using the saved policy."
-                                Style="{StaticResource DangerButton}"
-                                Margin="0,0,8,8"/>
-                        <Button Content="Open Backup Folder"
-                                Command="{Binding OpenAutomaticBackupFolderCommand}"
-                                ToolTip="Open the configured automatic backup destination folder."
-                                Style="{StaticResource SecondaryButton}"
-                                Margin="0,0,8,8"/>
-                    </WrapPanel>
-
-                    <TextBlock Text="{Binding RetentionCandidateCount, StringFormat=Retention candidates eligible: {0}}" Margin="0,4,0,4"/>
-                    <DataGrid ItemsSource="{Binding RetentionCandidates}"
-                              AutoGenerateColumns="False"
-                              IsReadOnly="True"
-                              Height="160">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Created" Binding="{Binding CreatedAt, StringFormat={}{0:dd-MMM-yyyy HH:mm}}" Width="125"/>
-                            <DataGridTextColumn Header="Age" Binding="{Binding AgeDays}" Width="55"/>
-                            <DataGridTextColumn Header="Size" Binding="{Binding SizeBytes, StringFormat={}{0:N0}}" Width="90"/>
-                            <DataGridCheckBoxColumn Header="Can Delete" Binding="{Binding CanDelete}" Width="80"/>
-                            <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="220"/>
-                            <DataGridTextColumn Header="Protection" Binding="{Binding CannotDeleteReason}" Width="260"/>
-                            <DataGridTextColumn Header="File" Binding="{Binding BackupFilePath}" Width="*"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,10">
-                <StackPanel>
-                    <TextBlock Text="Database and Backup Ownership"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,8"/>
-                    <WrapPanel Margin="0,0,0,8">
-                        <TextBlock Text="{Binding ApplicationInstanceOwned, StringFormat=Application instance: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding DatabaseLockAvailable, StringFormat=Database lock available: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding BackupFolderLockAvailable, StringFormat=Backup folder lock available: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding RestoreLockAvailable, StringFormat=Restore lock available: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding SchedulerLockAvailable, StringFormat=Scheduler lock available: {0}}"/>
-                    </WrapPanel>
-                    <WrapPanel Margin="0,0,0,8">
-                        <TextBlock Text="{Binding DetectedStaleLockFiles, StringFormat=Detected stale lock files: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding OwnershipLastMessage}" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}"/>
-                    </WrapPanel>
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="180"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
+             xmlns:local="clr-namespace:KicsitLibrary.Desktop"
+             xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers">
+    <ScrollViewer helpers:PageLayout.MinContentHeight="820" Style="{StaticResource PageScrollStyle}">
+        <Grid Margin="24,16,24,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MessagesTemplate}" Focusable="False"/>
+            <TabControl Grid.Row="1">
+                <TabItem Header="Backups">
+                    <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Application instance" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ApplicationInstanceMessage}" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Database lock" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DatabaseLockMessage}" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Backup folder lock" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding BackupFolderLockMessage}" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Restore lock" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding RestoreLockMessage}" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Scheduler lock" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SchedulerLockMessage}" TextWrapping="Wrap"/>
-                    </Grid>
-                    <WrapPanel>
-                        <Button Content="Refresh Ownership Status"
-                                Command="{Binding RefreshOwnershipStatusCommand}"
-                                ToolTip="Reload application, database, backup, restore, and scheduler lock status."
-                                Style="{StaticResource SecondaryButton}"
-                                Margin="0,0,8,8"/>
-                        <Button Content="Cleanup Stale Lock Files"
-                                Command="{Binding CleanupStaleLockFilesCommand}"
-                                IsEnabled="{Binding CanCleanupOwnershipLocks}"
-                                ToolTip="Remove only expired safe ownership lock files. Admin or Super Admin required."
-                                Style="{StaticResource DangerButton}"
-                                Margin="0,0,8,8"/>
-                    </WrapPanel>
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,10">
-                <StackPanel>
-                    <TextBlock Text="Release Database Relocation"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,8"/>
-                    <TextBlock Text="Copy-only workflow: creates a verified safety backup, copies the current SQLite database to the release runtime root, verifies the copy, and preserves the source database."
-                               TextWrapping="Wrap"
-                               Foreground="{StaticResource TextMutedBrush}"
-                               Margin="0,0,0,8"/>
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="170"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Current database" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding RelocationCurrentDatabasePath}" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Release target" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RelocationTargetDatabasePath}" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Runtime data root" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding RelocationRuntimeDataRoot}" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Current mode" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding RelocationRuntimeStorageMode}"/>
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Release root enabled" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding RelocationUseReleaseDataRoot}"/>
-                    </Grid>
-                    <WrapPanel Margin="0,0,0,8">
-                        <TextBlock Text="{Binding RelocationTargetExists, StringFormat=Target exists: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding RelocationCanRelocate, StringFormat=Preview valid: {0}}" Margin="0,0,18,0"/>
-                        <TextBlock Text="{Binding RelocationCanManage, StringFormat=Can manage: {0}}"/>
-                    </WrapPanel>
-                    <TextBlock Text="Warning: this does not delete the old source database. If release-root startup is enabled, the app will use the copied database on the next launch."
-                               TextWrapping="Wrap"
-                               Foreground="{StaticResource WarningBrush}"
-                               Margin="0,0,0,8"/>
-                    <WrapPanel>
-                        <StackPanel Margin="0,0,10,8">
-                            <TextBlock Text="Reason"/>
-                            <TextBox Width="280"
-                                     Text="{Binding RelocationReason, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding RelocationCanManage}"/>
+                        <StackPanel>
+                            <Border Style="{StaticResource CardStyle}" Padding="18,14,18,4" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="Create a backup" Style="{StaticResource CardTitleStyle}"/>
+                                    <WrapPanel>
+                                        <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Folder" Width="460">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Text="{Binding DestinationFolder, UpdateSourceTrigger=PropertyChanged}"/>
+                                                <Button Grid.Column="1" Content="Browse" Command="{Binding ChooseDestinationFolderCommand}" ToolTip="Choose the backup folder." Margin="8,0,0,0"/>
+                                            </Grid>
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Reason" Width="220">
+                                            <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="For example weekly backup"/>
+                                        </HeaderedContentControl>
+                                        <CheckBox Margin="0,0,8,20" VerticalAlignment="Bottom" Content="Verify" IsChecked="{Binding VerifyAfterCreation}"/>
+                                        <CheckBox Margin="0,0,8,20" VerticalAlignment="Bottom" Content="Also create a ZIP" IsChecked="{Binding CompressBackup}"/>
+                                        <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Create Backup" Command="{Binding CreateBackupCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Copy the live database safely."/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                            <UniformGrid Columns="5">
+                                <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Backups" Content="{Binding Summary.TotalBackups}"/>
+                                <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Successful" Content="{Binding Summary.SuccessfulBackups}"/>
+                                <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Verified" Content="{Binding Summary.VerifiedBackups}"/>
+                                <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Failed" Content="{Binding Summary.FailedBackups}"/>
+                                <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Last status" Content="{Binding Summary.LastBackupStatus}" Margin="0,0,0,12"/>
+                            </UniformGrid>
+                            <WrapPanel>
+                                <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Search" Width="200">
+                                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="File name or reason">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Enter" Command="{Binding RefreshCommand}"/>
+                                        </TextBox.InputBindings>
+                                    </TextBox>
+                                </HeaderedContentControl>
+                                <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Status" Width="180">
+                                    <ComboBox ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}"/>
+                                </HeaderedContentControl>
+                                <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Verification" Width="130">
+                                    <ComboBox ItemsSource="{Binding VerificationOptions}" SelectedItem="{Binding SelectedVerificationStatus}"/>
+                                </HeaderedContentControl>
+                                <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Created by" Width="130">
+                                    <TextBox Text="{Binding CreatedBy, UpdateSourceTrigger=PropertyChanged}">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Enter" Command="{Binding RefreshCommand}"/>
+                                        </TextBox.InputBindings>
+                                    </TextBox>
+                                </HeaderedContentControl>
+                                <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="From" Width="140">
+                                    <DatePicker SelectedDate="{Binding FromDate}"/>
+                                </HeaderedContentControl>
+                                <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="To" Width="140">
+                                    <DatePicker SelectedDate="{Binding ToDate}"/>
+                                </HeaderedContentControl>
+                                <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Apply Filters" Command="{Binding RefreshCommand}" ToolTip="Search with these filters."/>
+                                <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Clear Filters" Command="{Binding ClearFiltersCommand}" ToolTip="Show all records again."/>
+                            </WrapPanel>
                         </StackPanel>
-                        <StackPanel Margin="0,0,10,8">
-                            <TextBlock Text="Type RELOCATE"/>
-                            <TextBox Width="150"
-                                     Text="{Binding RelocationConfirmationText, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding RelocationCanManage}"/>
+                        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="14">
+                            <Grid>
+                                <DataGrid ItemsSource="{Binding BackupHistory}" SelectedItem="{Binding SelectedBackup}">
+                                    <DataGrid.InputBindings>
+                                        <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding ViewDetailsCommand}"/>
+                                    </DataGrid.InputBindings>
+                                    <DataGrid.Columns>
+                                        <DataGridTemplateColumn Header="Created" Width="165" MinWidth="165" SortMemberPath="CreatedAt">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding CreatedAt, Converter={local:LocalTimeConverter}, ConverterParameter='dd-MMM-yyyy hh:mm tt'}" Style="{StaticResource BaseTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTextColumn Binding="{Binding BackupFileName, Mode=OneWay}" Header="File" Width="*" MinWidth="220"/>
+                                        <DataGridTextColumn Binding="{Binding BackupSizeBytes, StringFormat='{}{0:N0}'}" Header="Size (bytes)" Width="110" MinWidth="110"/>
+                                        <DataGridTemplateColumn Header="Verification" Width="115" MinWidth="115" SortMemberPath="VerificationStatus">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding VerificationStatus, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTemplateColumn Header="Status" Width="160" MinWidth="160" SortMemberPath="Status">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Status, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTextColumn Binding="{Binding CreatedBy, Mode=OneWay}" Header="Created by" Width="140" MinWidth="140"/>
+                                        <DataGridTextColumn Binding="{Binding Reason, Mode=OneWay}" Header="Reason" Width="*" MinWidth="110"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Text="No backup matches these filters." Style="{StaticResource EmptyStateTextStyle}" Visibility="{Binding BackupHistory.Count, Converter={local:CountToVisibilityConverter}, ConverterParameter=Inverse}" IsHitTestVisible="False"/>
+                            </Grid>
+                        </Border>
+                        <WrapPanel Grid.Row="2" Margin="0,12,0,0">
+                            <Button Content="Verify" Command="{Binding VerifySelectedCommand}" ToolTip="Check the file again." Margin="0,0,8,8"/>
+                            <Button Content="View Details" Command="{Binding ViewDetailsCommand}" ToolTip="Show path and checksum." Margin="0,0,8,8"/>
+                            <Button Content="Open Folder" Command="{Binding OpenBackupFolderCommand}" ToolTip="Show the files in Windows Explorer." Margin="0,0,8,8"/>
+                            <Button Content="Restore This Backup" Command="{Binding RestoreSelectedCommand}" ToolTip="Check the backup and prepare a restore." Margin="0,0,8,8"/>
+                        </WrapPanel>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Automatic backup">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel>
+                            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="Automatic backup" Style="{StaticResource CardTitleStyle}"/>
+                                    <UniformGrid Columns="4">
+                                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Last run">
+                                            <TextBlock Text="{Binding AutomaticBackupLastRunAt, StringFormat='{}{0:dd-MMM-yyyy hh:mm tt}'}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Last success">
+                                            <TextBlock Text="{Binding AutomaticBackupLastSuccessAt, StringFormat='{}{0:dd-MMM-yyyy hh:mm tt}'}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Last failure">
+                                            <TextBlock Text="{Binding AutomaticBackupLastFailureAt, StringFormat='{}{0:dd-MMM-yyyy hh:mm tt}'}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Next run">
+                                            <TextBlock Text="{Binding AutomaticBackupNextRun}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                        </HeaderedContentControl>
+                                    </UniformGrid>
+                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Last result">
+                                        <TextBlock Text="{Binding AutomaticBackupLastMessage}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                    </HeaderedContentControl>
+                                    <WrapPanel>
+                                        <CheckBox Content="Turn on automatic backup" IsChecked="{Binding AutomaticBackupEnabled}" Margin="0,4,20,12"/>
+                                        <CheckBox Content="Also run after start" IsChecked="{Binding AutomaticBackupRunOnStartup}" Margin="0,4,20,12"/>
+                                        <CheckBox Content="Verify" IsChecked="{Binding AutomaticBackupVerifyAfterCreation}" Margin="0,4,20,12"/>
+                                        <CheckBox Content="Also create a ZIP" IsChecked="{Binding AutomaticBackupCompress}" Margin="0,4,20,12"/>
+                                    </WrapPanel>
+                                    <WrapPanel>
+                                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Every (hours)" Width="120">
+                                            <TextBox Text="{Binding AutomaticBackupIntervalHours, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Start delay (seconds)" Width="150">
+                                            <TextBox Text="{Binding AutomaticBackupInitialDelaySeconds, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Folder" Width="440">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Text="{Binding AutomaticBackupDestinationFolder, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Uses the default backup folder"/>
+                                                <Button Grid.Column="1" Content="Browse" Command="{Binding ChooseAutomaticFolderCommand}" ToolTip="Choose the folder." Margin="8,0,0,0"/>
+                                            </Grid>
+                                        </HeaderedContentControl>
+                                    </WrapPanel>
+                                    <WrapPanel>
+                                        <Button Content="Save Settings" Command="{Binding SaveSchedulerSettingsCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Save everything on this page." Margin="0,0,8,8"/>
+                                        <Button Content="Run Backup Now" Command="{Binding RunAutomaticBackupNowCommand}" ToolTip="Create a backup with these saved settings." Margin="0,0,8,8"/>
+                                        <Button Content="Open Folder" Command="{Binding OpenAutomaticBackupFolderCommand}" ToolTip="Show the files in Windows Explorer." Margin="0,0,8,8"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Clean up old backups" Style="{StaticResource CardTitleStyle}"/>
+                                    <WrapPanel>
+                                        <CheckBox Content="Turn on the clean up" IsChecked="{Binding AutomaticBackupRetentionEnabled}" Margin="0,4,20,12"/>
+                                        <CheckBox Content="Also delete the files" IsChecked="{Binding AutomaticBackupDeletePhysicalFiles}" Margin="0,4,20,12" ToolTip="Deleted files cannot be restored."/>
+                                    </WrapPanel>
+                                    <WrapPanel>
+                                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Days to keep" Width="120">
+                                            <TextBox Text="{Binding AutomaticBackupRetentionDays, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Records to keep" Width="130">
+                                            <TextBox Text="{Binding AutomaticBackupMaxHistoryRows, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </HeaderedContentControl>
+                                    </WrapPanel>
+                                    <TextBlock Text="The live database, the newest good backup and safety copies are always kept." Style="{StaticResource HelpTextStyle}" Margin="0,0,0,10"/>
+                                    <WrapPanel>
+                                        <Button Content="Preview" Command="{Binding PreviewRetentionCommand}" ToolTip="List what would be cleaned up." Margin="0,0,8,8"/>
+                                        <Button Content="Clean Up Now" Command="{Binding ApplyRetentionCommand}" Style="{StaticResource DangerButton}" ToolTip="Asks before it changes anything." Margin="0,0,8,8"/>
+                                    </WrapPanel>
+                                    <DataGrid ItemsSource="{Binding RetentionCandidates}" MaxHeight="220" Visibility="{Binding RetentionCandidates.Count, Converter={local:CountToVisibilityConverter}}">
+                                        <DataGrid.Columns>
+                                            <DataGridTemplateColumn Header="Created" Width="120" MinWidth="120" SortMemberPath="CreatedAt">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding CreatedAt, Converter={local:LocalTimeConverter}}" Style="{StaticResource BaseTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Binding="{Binding AgeDays}" Header="Age (days)" Width="90" MinWidth="90"/>
+                                            <DataGridTextColumn Binding="{Binding BackupFilePath, Mode=OneWay}" Header="File" Width="*"/>
+                                            <DataGridTextColumn Binding="{Binding Reason, Mode=OneWay}" Header="Reason" Width="220" MinWidth="220"/>
+                                            <DataGridTextColumn Binding="{Binding CannotDeleteReason, Mode=OneWay}" Header="Protected because" Width="220" MinWidth="220"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
-                        <CheckBox Content="Enable release data root after success"
-                                  IsChecked="{Binding RelocationEnableReleaseDataRootAfterMove}"
-                                  IsEnabled="{Binding RelocationCanManage}"
-                                  VerticalAlignment="Bottom"
-                                  Margin="0,0,10,12"/>
-                        <Button Content="Preview Relocation"
-                                Command="{Binding PreviewDatabaseRelocationCommand}"
-                                ToolTip="Validate the release database target before any copy is attempted."
-                                Style="{StaticResource SecondaryButton}"
-                                Margin="0,0,8,8"/>
-                        <Button Content="Relocate Database"
-                                Command="{Binding RelocateDatabaseCommand}"
-                                IsEnabled="{Binding RelocationCanManage}"
-                                ToolTip="Create a safety backup, copy the database, verify it, and switch release-root settings only after success."
-                                Style="{StaticResource DangerButton}"
-                                Margin="0,0,8,8"/>
-                    </WrapPanel>
-                    <TextBlock Text="{Binding RelocationMessage}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                    <DataGrid ItemsSource="{Binding RelocationHistory}"
-                              AutoGenerateColumns="False"
-                              IsReadOnly="True"
-                              Height="140">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Started" Binding="{Binding StartedAt, StringFormat={}{0:dd-MMM-yyyy HH:mm}}" Width="125"/>
-                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="95"/>
-                            <DataGridTextColumn Header="Requested By" Binding="{Binding RequestedByUserName}" Width="130"/>
-                            <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="180"/>
-                            <DataGridTextColumn Header="Safety Backup" Binding="{Binding SafetyBackupPath}" Width="220"/>
-                            <DataGridTextColumn Header="Target" Binding="{Binding TargetDatabasePath}" Width="*"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,10">
-                <DataGrid ItemsSource="{Binding BackupHistory}"
-                          SelectedItem="{Binding SelectedBackup}"
-                          AutoGenerateColumns="False"
-                          IsReadOnly="True"
-                          Height="260">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Created At" Binding="{Binding CreatedAt, StringFormat={}{0:dd-MMM-yyyy HH:mm}}" Width="125"/>
-                        <DataGridTextColumn Header="File Name" Binding="{Binding BackupFileName}" Width="*"/>
-                        <DataGridTextColumn Header="Size (bytes)" Binding="{Binding BackupSizeBytes, StringFormat={}{0:N0}}" Width="95"/>
-                        <DataGridTextColumn Header="Checksum" Binding="{Binding ChecksumSha256}" Width="160"/>
-                        <DataGridTextColumn Header="Verification" Binding="{Binding VerificationStatus}" Width="90"/>
-                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="115"/>
-                        <DataGridTextColumn Header="Created By" Binding="{Binding CreatedBy}" Width="120"/>
-                        <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="160"/>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </Border>
-
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel>
-                    <WrapPanel>
-                        <Button Content="Verify Selected" Command="{Binding VerifySelectedCommand}" ToolTip="Run integrity and checksum verification on the selected backup." Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
-                        <Button Content="Open Backup Folder" Command="{Binding OpenBackupFolderCommand}" ToolTip="Open the folder containing local backup files." Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"/>
-                        <Button Content="View Details" Command="{Binding ViewDetailsCommand}" ToolTip="Show metadata, verification results, and file paths." Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"/>
-                        <Button Content="Restore Selected" Command="{Binding RestoreSelectedCommand}" ToolTip="Open a validation preview before staging the selected backup." Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"/>
-                    </WrapPanel>
-                    <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"/>
-                </StackPanel>
-            </Border>
-        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Locks and location">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel>
+                            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="Locks" Style="{StaticResource CardTitleStyle}"/>
+                                    <TextBlock Text="Locks stop two operations from changing the database at the same time." Style="{StaticResource SubtitleTextStyle}" Margin="0,0,0,10"/>
+                                    <WrapPanel>
+                                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Application" Width="300">
+                                            <TextBlock Text="{Binding ApplicationInstanceMessage}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Database" Width="300">
+                                            <TextBlock Text="{Binding DatabaseLockMessage}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Backup folder" Width="300">
+                                            <TextBlock Text="{Binding BackupFolderLockMessage}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Restore" Width="300">
+                                            <TextBlock Text="{Binding RestoreLockMessage}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Scheduler" Width="300">
+                                            <TextBlock Text="{Binding SchedulerLockMessage}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Old lock files" Width="300">
+                                            <TextBlock Text="{Binding DetectedStaleLockFiles}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                        </HeaderedContentControl>
+                                    </WrapPanel>
+                                    <WrapPanel>
+                                        <Button Content="Refresh Status" Command="{Binding RefreshOwnershipStatusCommand}" ToolTip="Check the locks again." Margin="0,0,8,8"/>
+                                        <Button Content="Remove Old Lock Files" Command="{Binding CleanupStaleLockFilesCommand}" ToolTip="Only files that no program uses are removed." Margin="0,0,8,8"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Database location" Style="{StaticResource CardTitleStyle}"/>
+                                    <TextBlock Text="This copies the database to the release data folder. A verified safety backup is made first and the old file is not deleted." Style="{StaticResource SubtitleTextStyle}" Margin="0,0,0,10"/>
+                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Current database">
+                                        <TextBlock Text="{Binding RelocationCurrentDatabasePath}" Style="{StaticResource CopyTextStyle}" ToolTip="Click to copy"/>
+                                    </HeaderedContentControl>
+                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="New location">
+                                        <TextBlock Text="{Binding RelocationTargetDatabasePath}" Style="{StaticResource CopyTextStyle}" ToolTip="Click to copy"/>
+                                    </HeaderedContentControl>
+                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Result of the check">
+                                        <TextBlock Text="{Binding RelocationMessage}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                    </HeaderedContentControl>
+                                    <WrapPanel>
+                                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Reason" Width="300">
+                                            <TextBox Text="{Binding RelocationReason, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Type RELOCATE to confirm" Width="200">
+                                            <TextBox Text="{Binding RelocationConfirmationText, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </HeaderedContentControl>
+                                        <CheckBox Margin="0,0,8,20" VerticalAlignment="Bottom" Content="Use the new location after the next start" IsChecked="{Binding RelocationEnableReleaseDataRootAfterMove}"/>
+                                    </WrapPanel>
+                                    <WrapPanel>
+                                        <Button Content="Check New Location" Command="{Binding PreviewDatabaseRelocationCommand}" ToolTip="Test the target without changing anything." Margin="0,0,8,8"/>
+                                        <Button Content="Copy Database" Command="{Binding RelocateDatabaseCommand}" Style="{StaticResource DangerButton}" ToolTip="Works after a successful check and the typed confirmation." Margin="0,0,8,8"/>
+                                    </WrapPanel>
+                                    <DataGrid ItemsSource="{Binding RelocationHistory}" MaxHeight="200" Visibility="{Binding RelocationHistory.Count, Converter={local:CountToVisibilityConverter}}">
+                                        <DataGrid.Columns>
+                                            <DataGridTemplateColumn Header="Started" Width="165" MinWidth="165" SortMemberPath="StartedAt">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding StartedAt, Converter={local:LocalTimeConverter}, ConverterParameter='dd-MMM-yyyy hh:mm tt'}" Style="{StaticResource BaseTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTemplateColumn Header="Status" Width="110" MinWidth="110" SortMemberPath="Status">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Status, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Binding="{Binding RequestedByUserName, Mode=OneWay}" Header="By" Width="140" MinWidth="140"/>
+                                            <DataGridTextColumn Binding="{Binding Reason, Mode=OneWay}" Header="Reason" Width="*"/>
+                                            <DataGridTextColumn Binding="{Binding TargetDatabasePath, Mode=OneWay}" Header="New location" Width="2*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+        </Grid>
     </ScrollViewer>
 </UserControl>

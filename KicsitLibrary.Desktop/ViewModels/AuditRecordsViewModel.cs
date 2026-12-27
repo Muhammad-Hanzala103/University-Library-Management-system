@@ -1,221 +1,253 @@
-using System.Collections.ObjectModel;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Enums;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
+using KicsitLibrary.Desktop.Helpers;
 using KicsitLibrary.Desktop.Services;
-using KicsitLibrary.Reports.Contracts;
+using KicsitLibrary.Desktop.Views;
 using KicsitLibrary.Reports.Models;
 
-namespace KicsitLibrary.Desktop.ViewModels;
-
-public partial class AuditRecordsViewModel : ObservableObject
+namespace KicsitLibrary.Desktop.ViewModels
 {
-    private readonly IAuditRecordService _service;
-    private readonly IAuditDialogService _dialogService;
-    private readonly IReportService _reportService;
-    private readonly IReportExportService _reportExportService;
-    private readonly IAuthenticationService _authenticationService;
-
-    public IReadOnlyList<string> AuditTypes { get; } =
-        ["", "Internal Audit", "External Audit", "Financial Audit", "Stock Audit",
-         "HEC Audit", "PEC Audit", "QEC Audit", "NCEAC Audit", "Other"];
-    public IReadOnlyList<string> StatusOptions { get; } =
-        ["", .. Enum.GetNames<AuditStatus>()];
-    public IReadOnlyList<AuditStatus> StatusValues { get; } = Enum.GetValues<AuditStatus>();
-
-    [ObservableProperty] private ObservableCollection<AuditRecordListItem> _auditRecords = [];
-    [ObservableProperty] private AuditRecordListItem? _selectedAuditRecord;
-    [ObservableProperty] private string _searchText = string.Empty;
-    [ObservableProperty] private string _selectedAuditType = string.Empty;
-    [ObservableProperty] private string _selectedStatus = string.Empty;
-    [ObservableProperty] private string _financialYear = string.Empty;
-    [ObservableProperty] private DateTime? _fromDate;
-    [ObservableProperty] private DateTime? _toDate;
-    [ObservableProperty] private bool _pendingActionOnly;
-    [ObservableProperty] private AuditStatus _newStatus = AuditStatus.Submitted;
-    [ObservableProperty] private string _actionRemarks = string.Empty;
-    [ObservableProperty] private AuditStatusSummary _summary = new();
-    [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private bool _isBusy;
-
-    public AuditRecordsViewModel(
-        IAuditRecordService service,
-        IAuditDialogService dialogService,
-        IReportService reportService,
-        IReportExportService reportExportService,
-        IAuthenticationService authenticationService)
+    public partial class AuditRecordsViewModel : PageViewModel, INavigationTarget, IFinancialYearAware
     {
-        _service = service;
-        _dialogService = dialogService;
-        _reportService = reportService;
-        _reportExportService = reportExportService;
-        _authenticationService = authenticationService;
-    }
+        private const string LoadFailure = "The audit records could not be loaded.";
 
-    [RelayCommand]
-    public async Task RefreshAsync()
-    {
-        IsBusy = true;
-        try
+        public static IReadOnlyList<string> AuditTypes { get; } =
+        [
+            "Internal Audit", "External Audit", "Financial Audit", "Stock Audit",
+            "HEC Audit", "PEC Audit", "QEC Audit", "NCEAC Audit", "Other"
+        ];
+
+        private readonly IAuditRecordService _service;
+        private readonly IPageExportService _exportService;
+        private readonly IUserPromptService _promptService;
+        private bool _isReady;
+
+        public PagedList<AuditRecordListItem> AuditRecords { get; } = new();
+        public IReadOnlyList<string> TypeOptions { get; } = [MemberOptions.Any, .. AuditTypes];
+        public IReadOnlyList<string> StatusOptions { get; } =
+            [MemberOptions.Any, .. Enum.GetNames<AuditStatus>().Select(Labels.Split)];
+        public IReadOnlyList<string> YearOptions => FinancialYearSelector.Current.FilterYears;
+
+        [ObservableProperty] private AuditStatusSummary _summary = new();
+        [ObservableProperty] private string _searchText = string.Empty;
+        [ObservableProperty] private string _selectedType = MemberOptions.Any;
+        [ObservableProperty] private string _selectedStatus = MemberOptions.Any;
+        [ObservableProperty] private string _selectedYear = FinancialYearState.SelectedYear;
+        [ObservableProperty] private DateTime? _fromDate;
+        [ObservableProperty] private DateTime? _toDate;
+        [ObservableProperty] private bool _pendingActionOnly;
+
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(EditCommand))]
+        [NotifyCanExecuteChangedFor(nameof(ViewDetailsCommand))]
+        [NotifyCanExecuteChangedFor(nameof(AdvanceStatusCommand))]
+        [NotifyCanExecuteChangedFor(nameof(DeleteCommand))]
+        [NotifyPropertyChangedFor(nameof(NextStatusLabel))]
+        private AuditRecordListItem? _selectedRecord;
+
+        public AuditRecordsViewModel(
+            IAuditRecordService service,
+            IPageExportService exportService,
+            IUserPromptService promptService)
         {
-            AuditStatus? status = Enum.TryParse<AuditStatus>(SelectedStatus, out var parsed)
-                ? parsed : null;
-            AuditRecords = new ObservableCollection<AuditRecordListItem>(
-                await _service.GetAuditRecordsAsync(new AuditRecordFilter
-                {
-                    SearchText = SearchText,
-                    AuditType = SelectedAuditType,
-                    Status = status,
-                    FinancialYear = FinancialYear,
-                    FromDate = FromDate,
-                    ToDate = ToDate,
-                    PendingActionOnly = PendingActionOnly
-                }));
-            Summary = await _service.GetAuditStatusSummaryAsync();
-            StatusMessage = $"{AuditRecords.Count} audit record(s) loaded.";
+            _service = service ?? throw new ArgumentNullException(nameof(service));
+            _exportService = exportService ?? throw new ArgumentNullException(nameof(exportService));
+            _promptService = promptService ?? throw new ArgumentNullException(nameof(promptService));
         }
-        catch (Exception ex)
+
+        public string NextStatusLabel => NextStatus is { } next ? $"Mark {Labels.Split(next.ToString())}" : "Mark Next Status";
+
+        private AuditStatus? NextStatus =>
+            SelectedRecord is { Status: < AuditStatus.Closed } record ? record.Status + 1 : null;
+
+        public Task OnNavigatedToAsync(object? parameter)
         {
-            StatusMessage = $"Unable to load audit records: {ex.Message}";
+            _isReady = true;
+            return RefreshAsync();
         }
-        finally
+
+        public Task ApplyFinancialYearAsync(string financialYear)
         {
-            IsBusy = false;
+            SelectedYear = financialYear;
+            return Task.CompletedTask;
         }
-    }
 
-    [RelayCommand]
-    private async Task AddAsync()
-    {
-        if (await _dialogService.ShowAuditFormAsync())
-            await RefreshAsync();
-    }
+        partial void OnSearchTextChanged(string value) => FilterChanged();
+        partial void OnSelectedTypeChanged(string value) => FilterChanged();
+        partial void OnSelectedStatusChanged(string value) => FilterChanged();
+        partial void OnSelectedYearChanged(string value) => FilterChanged();
+        partial void OnFromDateChanged(DateTime? value) => FilterChanged();
+        partial void OnToDateChanged(DateTime? value) => FilterChanged();
+        partial void OnPendingActionOnlyChanged(bool value) => FilterChanged();
 
-    [RelayCommand]
-    private async Task EditAsync()
-    {
-        if (SelectedAuditRecord == null)
+        private void FilterChanged()
         {
-            StatusMessage = "Select an audit record first.";
-            return;
-        }
-        if (await _dialogService.ShowAuditFormAsync(SelectedAuditRecord.AuditRecordId))
-            await RefreshAsync();
-    }
-
-    [RelayCommand]
-    private async Task ViewDetailsAsync()
-    {
-        if (SelectedAuditRecord == null)
-        {
-            StatusMessage = "Select an audit record first.";
-            return;
-        }
-        await _dialogService.ShowAuditDetailsAsync(SelectedAuditRecord.AuditRecordId);
-    }
-
-    [RelayCommand]
-    private async Task ChangeStatusAsync()
-    {
-        if (SelectedAuditRecord == null)
-        {
-            StatusMessage = "Select an audit record first.";
-            return;
-        }
-        var result = await _service.ChangeAuditStatusAsync(
-            SelectedAuditRecord.AuditRecordId,
-            NewStatus,
-            ActionRemarks);
-        StatusMessage = result.Succeeded ? result.Message : result.ErrorMessage ?? result.Message;
-        if (result.Succeeded)
-            await RefreshAsync();
-    }
-
-    [RelayCommand]
-    private async Task DeleteAsync()
-    {
-        if (SelectedAuditRecord == null)
-        {
-            StatusMessage = "Select an audit record first.";
-            return;
-        }
-        var result = await _service.DeleteAuditRecordAsync(
-            SelectedAuditRecord.AuditRecordId,
-            ActionRemarks);
-        StatusMessage = result.Succeeded ? result.Message : result.ErrorMessage ?? result.Message;
-        if (result.Succeeded)
-            await RefreshAsync();
-    }
-
-    [RelayCommand]
-    private async Task ClearFiltersAsync()
-    {
-        SearchText = string.Empty;
-        SelectedAuditType = string.Empty;
-        SelectedStatus = string.Empty;
-        FinancialYear = string.Empty;
-        FromDate = null;
-        ToDate = null;
-        PendingActionOnly = false;
-        await RefreshAsync();
-    }
-
-    [RelayCommand]
-    private Task ExportCsvAsync() => ExportAsync(ReportFormat.CSV);
-
-    [RelayCommand]
-    private Task ExportExcelAsync() => ExportAsync(ReportFormat.Excel);
-
-    [RelayCommand]
-    private Task ExportPdfAsync() => ExportAsync(ReportFormat.PDF);
-
-    private async Task ExportAsync(ReportFormat format)
-    {
-        IsBusy = true;
-        try
-        {
-            var filters = new List<ReportFilter>
+            if (_isReady)
             {
-                Filter("SearchText", "Search Text", ReportFilterType.Text, SearchText),
-                Filter("AuditType", "Audit Type", ReportFilterType.Text, SelectedAuditType),
-                Filter("Status", "Status", ReportFilterType.Enum, SelectedStatus),
-                Filter("FinancialYear", "Financial Year", ReportFilterType.Text, FinancialYear),
-                new()
-                {
-                    Key = "DateRange",
-                    Label = "Audit Date",
-                    Type = ReportFilterType.DateRange,
-                    Value = FromDate,
-                    SecondaryValue = ToDate
-                },
-                Filter("PendingActionOnly", "Pending Action Only", ReportFilterType.Boolean, PendingActionOnly)
-            };
-            var report = await _reportService.GenerateAsync(
-                "audit",
-                filters,
-                _authenticationService.CurrentUser?.FullName ?? "Unknown User");
-            var result = await _reportExportService.ExportAsync(
-                report,
-                new ReportExportRequest { Format = format },
-                _authenticationService.CurrentUser?.Id);
-            StatusMessage = result.Succeeded ? result.Message : result.ErrorMessage ?? result.Message;
+                _ = RunDelayedAsync(LoadAsync, LoadFailure);
+            }
         }
-        catch (Exception ex)
-        {
-            StatusMessage = $"{format} export failed: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
 
-    private static ReportFilter Filter(
-        string key,
-        string label,
-        ReportFilterType type,
-        object? value) =>
-        new() { Key = key, Label = label, Type = type, Value = value };
+        [RelayCommand]
+        public Task RefreshAsync() => RunAsync(LoadAsync, LoadFailure);
+
+        private string? YearFilter => SelectedYear == FinancialYearSelector.AllYears ? null : SelectedYear;
+        private AuditStatus? StatusFilter =>
+            Enum.TryParse<AuditStatus>(SelectedStatus.Replace(" ", string.Empty), true, out var status) ? status : null;
+
+        private async Task LoadAsync()
+        {
+            var selectedId = SelectedRecord?.AuditRecordId;
+            AuditRecords.Load(await _service.GetAuditRecordsAsync(new AuditRecordFilter
+            {
+                SearchText = SearchText,
+                AuditType = MemberOptions.Selected(SelectedType),
+                Status = StatusFilter,
+                FinancialYear = YearFilter,
+                FromDate = FromDate,
+                ToDate = ToDate,
+                PendingActionOnly = PendingActionOnly
+            }));
+            SelectedRecord = AuditRecords.Items.FirstOrDefault(item => item.AuditRecordId == selectedId);
+            Summary = await _service.GetAuditStatusSummaryAsync();
+        }
+
+        [RelayCommand]
+        private Task ClearFiltersAsync()
+        {
+            _isReady = false;
+            SearchText = string.Empty;
+            SelectedType = SelectedStatus = MemberOptions.Any;
+            SelectedYear = FinancialYearSelector.AllYears;
+            FromDate = ToDate = null;
+            PendingActionOnly = false;
+            _isReady = true;
+            return RefreshAsync();
+        }
+
+        private bool HasSelection() => SelectedRecord != null;
+        private bool HasNextStatus() => NextStatus != null;
+
+        [RelayCommand]
+        private Task AddAsync() => ShowFormAsync(null, "The audit record was added.");
+
+        [RelayCommand(CanExecute = nameof(HasSelection))]
+        private Task EditAsync() => ShowFormAsync(SelectedRecord!.AuditRecordId, "The audit record was updated.");
+
+        private async Task ShowFormAsync(int? id, string message)
+        {
+            var form = new AuditRecordFormViewModel(_service);
+            if (await form.LoadAsync(id) is { } error)
+            {
+                Report(false, error);
+                return;
+            }
+
+            if (DialogHost.ShowDialog(new AuditRecordFormWindow { DataContext = form }))
+            {
+                await RefreshAsync();
+                StatusMessage = message;
+            }
+        }
+
+        [RelayCommand(CanExecute = nameof(HasSelection))]
+        private async Task ViewDetailsAsync()
+        {
+            AuditRecordDetails? details = null;
+            await RunAsync(
+                async () => details = await _service.GetAuditRecordDetailsAsync(SelectedRecord!.AuditRecordId),
+                "The audit record could not be opened.");
+            if (details == null)
+            {
+                return;
+            }
+
+            var lines = new List<SlipLine>
+            {
+                new("Audit number", details.AuditNumber),
+                new("Audit type", details.AuditType),
+                new("Audit date", details.AuditDate.ToString("dd-MMM-yyyy")),
+                new("Financial year", details.FinancialYear),
+                new("Status", Labels.Split(details.Status.ToString())),
+                new("Responsible person", details.ResponsiblePerson),
+                new("Inspection detail", details.InspectionDetail),
+                new("Financial detail", details.FinancialDetail),
+                new("Observations", details.Observations),
+                new("Findings", details.Findings),
+                new("Suggestions", details.Suggestions),
+                new("Action required", details.ActionRequired),
+                new("Action taken", details.ActionTaken),
+                new("Remarks", details.Remarks),
+                new("Recorded by", details.CreatedBy),
+                new("Recorded on", details.CreatedAt.ToLocalTime().ToString("dd-MMM-yyyy hh:mm tt"))
+            };
+            lines.AddRange(details.Attachments.Select(file => new SlipLine("Attachment", file.FileName)));
+            _promptService.ShowSlip("Audit Record", lines.Where(line => !string.IsNullOrWhiteSpace(line.Value)).ToList());
+        }
+
+        [RelayCommand(CanExecute = nameof(HasNextStatus))]
+        private Task AdvanceStatusAsync()
+        {
+            var record = SelectedRecord!;
+            var next = NextStatus!.Value;
+            var remarks = _promptService.AskForText(
+                "Change audit status",
+                $"Audit {record.AuditNumber} will change from {Labels.Split(record.Status.ToString())} to {Labels.Split(next.ToString())}.",
+                "Remarks",
+                "Change status");
+            return remarks == null
+                ? Task.CompletedTask
+                : RunActionAsync(() => _service.ChangeAuditStatusAsync(record.AuditRecordId, next, remarks));
+        }
+
+        [RelayCommand(CanExecute = nameof(HasSelection))]
+        private Task DeleteAsync()
+        {
+            var record = SelectedRecord!;
+            var reason = _promptService.AskForText(
+                "Archive audit record",
+                $"Audit {record.AuditNumber} will leave the list. Its number is not used again.",
+                "Reason",
+                "Archive",
+                isDangerous: true);
+            return reason == null
+                ? Task.CompletedTask
+                : RunActionAsync(() => _service.DeleteAuditRecordAsync(record.AuditRecordId, reason));
+        }
+
+        private Task RunActionAsync(Func<Task<AuditActionResult>> action) => RunAsync(async () =>
+        {
+            var result = await action();
+            await LoadAsync();
+            Report(result.Succeeded, result.Message, result.ErrorMessage);
+        }, "The audit record was not changed.");
+
+        [RelayCommand]
+        private Task ExportAsync(string format) => RunAsync(async () =>
+        {
+            var result = await _exportService.ExportReportAsync(
+                "audit",
+                [
+                    Filter("SearchText", "Search", ReportFilterType.Text, SearchText),
+                    Filter("AuditType", "Audit type", ReportFilterType.Text, MemberOptions.Selected(SelectedType)),
+                    Filter("Status", "Status", ReportFilterType.Enum, StatusFilter?.ToString()),
+                    Filter("FinancialYear", "Financial year", ReportFilterType.Text, YearFilter),
+                    Filter("DateRange", "Audit date", ReportFilterType.DateRange, FromDate, ToDate),
+                    Filter("PendingActionOnly", "Pending action only", ReportFilterType.Boolean, PendingActionOnly)
+                ],
+                Enum.Parse<ReportFormat>(format));
+            Report(result.Succeeded, result.Message, result.ErrorMessage);
+        }, "The audit records were not exported.");
+
+        private static ReportFilter Filter(string key, string label, ReportFilterType type, object? value, object? second = null) =>
+            new() { Key = key, Label = label, Type = type, Value = value, SecondaryValue = second };
+    }
 }
