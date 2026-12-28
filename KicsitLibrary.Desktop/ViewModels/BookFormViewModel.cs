@@ -10,7 +10,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Desktop.Helpers;
+using KicsitLibrary.Desktop.Services;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
@@ -30,15 +33,16 @@ namespace KicsitLibrary.Desktop.ViewModels
         }
     }
 
-    public partial class BookFormViewModel : ObservableObject
+    public partial class BookFormViewModel : ObservableObject, IDialogViewModel
     {
         private readonly ICatalogService _catalogService;
         private readonly IAuthenticationService _authService;
         private readonly IBookMetadataService _metadataService;
         private readonly BookMaster? _editingBook;
+        private readonly LiveCheck _titleCheck;
 
         [ObservableProperty]
-        private string _windowTitle = "Add New Book";
+        private string _windowTitle = "Add Material";
 
         // Dropdown data
         [ObservableProperty]
@@ -66,6 +70,24 @@ namespace KicsitLibrary.Desktop.ViewModels
         private string _title = string.Empty;
 
         [ObservableProperty]
+        private string _titleNotice = string.Empty;
+
+        partial void OnTitleChanged(string value)
+        {
+            if (!IsBusy)
+            {
+                _titleCheck.Request();
+            }
+        }
+
+        // Choices as the library uses them. An older value stays in its list.
+        public IReadOnlyList<string> Formats => MaterialOptions.Formats.With(_editingBook?.Format);
+        public IReadOnlyList<string> Bindings => MaterialOptions.Bindings.With(_editingBook?.BindingType);
+        public IReadOnlyList<string> Sources => MaterialOptions.Sources.With(_editingBook?.Source);
+        public IReadOnlyList<string> Languages => MaterialOptions.Languages.With(_editingBook?.Language);
+        public bool IsStoreRequired => Source == MaterialOptions.Purchased;
+
+        [ObservableProperty]
         private string _subTitle = string.Empty;
 
         [ObservableProperty]
@@ -90,10 +112,10 @@ namespace KicsitLibrary.Desktop.ViewModels
         private string _language = "English";
 
         [ObservableProperty]
-        private string _format = string.Empty;
+        private string _format = "Book";
 
         [ObservableProperty]
-        private string _bindingType = "Hardcover";
+        private string _bindingType = "Paper Back Binding";
 
         [ObservableProperty]
         private string _physicalDescription = string.Empty;
@@ -114,7 +136,8 @@ namespace KicsitLibrary.Desktop.ViewModels
         private string _issn = string.Empty;
 
         [ObservableProperty]
-        private string _source = string.Empty;
+        [NotifyPropertyChangedFor(nameof(IsStoreRequired))]
+        private string _source = MaterialOptions.Purchased;
 
         [ObservableProperty]
         private string _storeName = string.Empty;
@@ -147,16 +170,10 @@ namespace KicsitLibrary.Desktop.ViewModels
         private string _deweyNumber = string.Empty;
 
         [ObservableProperty]
-        private string _accessionType = "Purchase";
-
-        [ObservableProperty]
         private DateTime _purchaseDate = DateTime.Now;
 
         [ObservableProperty]
         private decimal _purchasePrice;
-
-        [ObservableProperty]
-        private string _supplier = string.Empty;
 
         [ObservableProperty]
         private string _invoiceFilePath = string.Empty;
@@ -167,7 +184,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         [ObservableProperty]
         private bool _isBusy;
 
-        public event Action<bool>? CloseRequest;
+        public event Action<bool>? CloseRequested;
 
         public BookFormViewModel(
             ICatalogService catalogService, 
@@ -179,10 +196,11 @@ namespace KicsitLibrary.Desktop.ViewModels
             _authService = authService ?? throw new ArgumentNullException(nameof(authService));
             _metadataService = metadataService ?? throw new ArgumentNullException(nameof(metadataService));
             _editingBook = editingBook;
+            _titleCheck = new LiveCheck(async () => TitleNotice = await _catalogService.FindSameTitleAsync(Title, _editingBook?.Id) ?? string.Empty);
 
             if (_editingBook != null)
             {
-                WindowTitle = $"Edit Book: {_editingBook.Title}";
+                WindowTitle = $"Edit: {_editingBook.Title}";
             }
 
             _ = InitializeFormAsync();
@@ -213,6 +231,8 @@ namespace KicsitLibrary.Desktop.ViewModels
                     Authors.Add(new AuthorSelection(author, selectedAuthorIds.Contains(author.Id)));
                 }
 
+                OnPropertyChanged(nameof(VisibleAuthors));
+
                 // If editing, map existing book properties
                 if (_editingBook != null)
                 {
@@ -226,7 +246,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                     Series = _editingBook.Series ?? string.Empty;
                     Language = _editingBook.Language ?? "English";
                     Format = _editingBook.Format ?? string.Empty;
-                    BindingType = _editingBook.BindingType ?? "Hardcover";
+                    BindingType = _editingBook.BindingType ?? string.Empty;
                     PhysicalDescription = _editingBook.PhysicalDescription ?? string.Empty;
                     Keywords = _editingBook.Keywords ?? string.Empty;
                     Notes = _editingBook.Notes ?? string.Empty;
@@ -234,7 +254,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                     Isbn = _editingBook.ISBN ?? string.Empty;
                     Issn = _editingBook.ISSN ?? string.Empty;
                     Source = _editingBook.Source ?? string.Empty;
-                    StoreName = _editingBook.StoreName ?? string.Empty;
+                    StoreName = _editingBook.StoreName ?? _editingBook.Supplier ?? string.Empty;
                     BillNumber = _editingBook.BillNumber ?? string.Empty;
                     BookCoverPath = _editingBook.BookImage ?? string.Empty;
                     SelectedCategoryId = _editingBook.CategoryId;
@@ -244,10 +264,8 @@ namespace KicsitLibrary.Desktop.ViewModels
                     ClassificationNumber = _editingBook.ClassificationNumber ?? string.Empty;
                     CallNumber = _editingBook.CallNumber ?? string.Empty;
                     DeweyNumber = _editingBook.DeweyNumber ?? string.Empty;
-                    AccessionType = _editingBook.AccessionType ?? "Purchase";
                     PurchaseDate = _editingBook.PurchaseDate;
                     PurchasePrice = _editingBook.PurchasePrice;
-                    Supplier = _editingBook.Supplier ?? string.Empty;
                     InvoiceFilePath = _editingBook.InvoiceFile ?? string.Empty;
                     SelectedMaterialType = _editingBook.MaterialType;
                 }
@@ -267,6 +285,83 @@ namespace KicsitLibrary.Desktop.ViewModels
             finally
             {
                 IsBusy = false;
+            }
+        }
+
+        // Quick additions, so a new author or publisher does not interrupt the form.
+        [ObservableProperty]
+        private string _authorSearchText = string.Empty;
+
+        [ObservableProperty]
+        private string _newPublisherName = string.Empty;
+
+        public IEnumerable<AuthorSelection> VisibleAuthors => Authors
+            .Where(item => item.IsSelected || string.IsNullOrWhiteSpace(AuthorSearchText) ||
+                           item.Author.Name.Contains(AuthorSearchText.Trim(), StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(item => item.IsSelected)
+            .ThenBy(item => item.Author.Name);
+
+        partial void OnAuthorSearchTextChanged(string value) => OnPropertyChanged(nameof(VisibleAuthors));
+
+        [RelayCommand]
+        private async Task AddAuthorAsync()
+        {
+            ErrorMessage = string.Empty;
+            var name = AuthorSearchText.Trim();
+            if (name.Length < 2)
+            {
+                ErrorMessage = "Type the author name first.";
+                return;
+            }
+
+            try
+            {
+                var existing = Authors.FirstOrDefault(item => item.Author.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (existing == null)
+                {
+                    var author = new Author { Name = name };
+                    await _catalogService.AddAuthorAsync(author);
+                    existing = new AuthorSelection(author);
+                    Authors.Add(existing);
+                }
+
+                existing.IsSelected = true;
+                AuthorSearchText = string.Empty;
+                OnPropertyChanged(nameof(VisibleAuthors));
+            }
+            catch (Exception ex)
+            {
+                ErrorMessage = $"The author was not added. {ex.Message}";
+            }
+        }
+
+        [RelayCommand]
+        private async Task AddPublisherAsync()
+        {
+            ErrorMessage = string.Empty;
+            var name = NewPublisherName.Trim();
+            if (name.Length < 2)
+            {
+                ErrorMessage = "Type the publisher name first.";
+                return;
+            }
+
+            try
+            {
+                var existing = Publishers.FirstOrDefault(item => item.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (existing == null)
+                {
+                    existing = new Publisher { Name = name };
+                    await _catalogService.AddPublisherAsync(existing);
+                    Publishers.Add(existing);
+                }
+
+                SelectedPublisherId = existing.Id;
+                NewPublisherName = string.Empty;
+            }
+            catch (Exception ex)
+            {
+                ErrorMessage = $"The publisher was not added. {ex.Message}";
             }
         }
 
@@ -352,6 +447,24 @@ namespace KicsitLibrary.Desktop.ViewModels
                 return;
             }
 
+            if (PublicationYear < 1000 || PublicationYear > DateTime.Now.Year + 1)
+            {
+                ErrorMessage = $"Publication year must be between 1000 and {DateTime.Now.Year + 1}.";
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(Isbn) && Isbn.Count(char.IsLetterOrDigit) is not (10 or 13))
+            {
+                ErrorMessage = "ISBN must have 10 or 13 characters.";
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(Issn) && Issn.Count(char.IsLetterOrDigit) != 8)
+            {
+                ErrorMessage = "ISSN must have 8 characters, for example 1234-5678.";
+                return;
+            }
+
             if (SelectedPublisherId == 0)
             {
                 ErrorMessage = "Publisher is required.";
@@ -377,9 +490,16 @@ namespace KicsitLibrary.Desktop.ViewModels
             }
 
             var selectedAuthorIds = Authors.Where(a => a.IsSelected).Select(a => a.Author.Id).ToList();
-            if (!selectedAuthorIds.Any())
+            if (SelectedMaterialType == MaterialType.Book && !selectedAuthorIds.Any())
             {
                 ErrorMessage = "At least one author must be selected.";
+                return;
+            }
+
+            // A record from before this rule can still be corrected without its store.
+            if (IsStoreRequired && string.IsNullOrWhiteSpace(StoreName) && _editingBook == null)
+            {
+                ErrorMessage = "Enter the store. It is required for purchased material.";
                 return;
             }
 
@@ -389,6 +509,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                 return;
             }
 
+            await _titleCheck.StopAsync();
             IsBusy = true;
             try
             {
@@ -422,30 +543,34 @@ namespace KicsitLibrary.Desktop.ViewModels
                 book.ClassificationNumber = string.IsNullOrWhiteSpace(ClassificationNumber) ? null : ClassificationNumber.Trim();
                 book.CallNumber = string.IsNullOrWhiteSpace(CallNumber) ? null : CallNumber.Trim();
                 book.DeweyNumber = string.IsNullOrWhiteSpace(DeweyNumber) ? null : DeweyNumber.Trim();
-                book.AccessionType = string.IsNullOrWhiteSpace(AccessionType) ? null : AccessionType.Trim();
+                book.AccessionType ??= book.Source;
                 book.PurchaseDate = PurchaseDate;
                 book.PurchasePrice = PurchasePrice;
-                book.Supplier = string.IsNullOrWhiteSpace(Supplier) ? null : Supplier.Trim();
+                book.Supplier ??= book.StoreName;
                 book.InvoiceFile = string.IsNullOrWhiteSpace(InvoiceFilePath) ? null : InvoiceFilePath;
-                book.Status = BookStatus.Available;
+                if (_editingBook == null)
+                {
+                    book.Status = BookStatus.Available;
+                }
+
                 book.MaterialType = SelectedMaterialType;
 
                 if (_editingBook != null)
                 {
-                    book.UpdatedByUserId = _authService.CurrentUser?.Id ?? 1;
+                    book.UpdatedByUserId = _authService.RequireUserId();
                     await _catalogService.UpdateBookAsync(book, selectedAuthorIds);
                 }
                 else
                 {
-                    book.CreatedByUserId = _authService.CurrentUser?.Id ?? 1;
+                    book.CreatedByUserId = _authService.RequireUserId();
                     await _catalogService.AddBookAsync(book, selectedAuthorIds);
                 }
 
-                CloseRequest?.Invoke(true);
+                CloseRequested?.Invoke(true);
             }
             catch (Exception ex)
             {
-                ErrorMessage = $"Failed to save book catalog record: {ex.Message}";
+                ErrorMessage = $"The material was not saved. {ex.Message}";
             }
             finally
             {
@@ -463,6 +588,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                 return;
             }
 
+            await _titleCheck.StopAsync();
             IsBusy = true;
             try
             {
@@ -533,6 +659,8 @@ namespace KicsitLibrary.Desktop.ViewModels
                             Authors.Add(selection);
                         }
                     }
+
+                    OnPropertyChanged(nameof(VisibleAuthors));
                 }
 
                 // Download cover image if exists
@@ -576,7 +704,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         [RelayCommand]
         private void Cancel()
         {
-            CloseRequest?.Invoke(false);
+            CloseRequested?.Invoke(false);
         }
     }
 }

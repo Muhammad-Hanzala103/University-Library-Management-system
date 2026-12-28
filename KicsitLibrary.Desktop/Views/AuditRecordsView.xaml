@@ -1,75 +1,102 @@
 <UserControl x:Class="KicsitLibrary.Desktop.Views.AuditRecordsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers"
-             Background="Transparent">
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+             xmlns:local="clr-namespace:KicsitLibrary.Desktop"
+             xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers">
+    <ScrollViewer helpers:PageLayout.MinContentHeight="660" Style="{StaticResource PageScrollStyle}">
+        <Grid Margin="24,16,24,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
             <StackPanel>
-                <TextBlock Text="Audit Records" FontSize="22" FontWeight="Bold"
-                           Foreground="{StaticResource PrimaryBrush}" Margin="0,0,0,10"/>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MessagesTemplate}" Focusable="False"/>
+                <UniformGrid Columns="6">
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="All audits" Content="{Binding Summary.TotalCount}"/>
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Submitted" Content="{Binding Summary.SubmittedCount}"/>
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Under review" Content="{Binding Summary.UnderReviewCount}"/>
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Completed" Content="{Binding Summary.CompletedCount}"/>
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Closed" Content="{Binding Summary.ClosedCount}"/>
+                    <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Action pending" Content="{Binding Summary.PendingActionCount}" Margin="0,0,0,12"/>
+                </UniformGrid>
                 <WrapPanel>
-                    <TextBox Width="190" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,8"/>
-                    <ComboBox Width="140" ItemsSource="{Binding AuditTypes}" SelectedItem="{Binding SelectedAuditType}" Margin="0,0,8,8"/>
-                    <ComboBox Width="125" ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}" Margin="0,0,8,8"/>
-                    <TextBox Width="100" Text="{Binding FinancialYear}" Margin="0,0,8,8"/>
-                    <DatePicker Width="125" SelectedDate="{Binding FromDate}" Margin="0,0,8,8"/>
-                    <DatePicker Width="125" SelectedDate="{Binding ToDate}" Margin="0,0,8,8"/>
-                    <CheckBox Content="Pending action only" IsChecked="{Binding PendingActionOnly}" VerticalAlignment="Center" Margin="0,0,10,8"/>
-                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
-                    <Button Content="Clear" Command="{Binding ClearFiltersCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"/>
-                    <Button Content="Add Audit" Command="{Binding AddCommand}" ToolTip="Create a formal audit record with scope and dates." Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
-                </WrapPanel>
-                <WrapPanel>
-                    <TextBlock Text="{Binding Summary.TotalCount, StringFormat=Total: {0}}" Margin="0,0,16,0"/>
-                    <TextBlock Text="{Binding Summary.DraftCount, StringFormat=Draft: {0}}" Margin="0,0,16,0"/>
-                    <TextBlock Text="{Binding Summary.UnderReviewCount, StringFormat=Under Review: {0}}" Margin="0,0,16,0"/>
-                    <TextBlock Text="{Binding Summary.PendingActionCount, StringFormat=Pending Actions: {0}}"/>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Search" Width="220">
+                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Number, finding or person"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Type" Width="150">
+                        <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Status" Width="130">
+                        <ComboBox ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Financial year" Width="125">
+                        <ComboBox ItemsSource="{Binding YearOptions}" SelectedItem="{Binding SelectedYear}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="From" Width="140">
+                        <DatePicker SelectedDate="{Binding FromDate}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="To" Width="140">
+                        <DatePicker SelectedDate="{Binding ToDate}"/>
+                    </HeaderedContentControl>
+                    <CheckBox Margin="0,0,8,20" VerticalAlignment="Bottom" Content="Action pending only" IsChecked="{Binding PendingActionOnly}"/>
+                    <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Refresh" Command="{Binding RefreshCommand}" ToolTip="Load the latest records."/>
+                    <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Clear Filters" Command="{Binding ClearFiltersCommand}" ToolTip="Show all records again."/>
                 </WrapPanel>
             </StackPanel>
-        </Border>
-        <Border Grid.Row="1" Style="{StaticResource CardStyle}">
-            <DataGrid ItemsSource="{Binding AuditRecords}" SelectedItem="{Binding SelectedAuditRecord}"
-                      AutoGenerateColumns="False" IsReadOnly="True">
-                <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="Audit Number" Width="120">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding AuditNumber}" helpers:ClipboardHelper.ClickToCopy="True" Padding="5,0"/>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Type" Binding="{Binding AuditType}" Width="120"/>
-                    <DataGridTextColumn Header="Date" Binding="{Binding AuditDate, StringFormat={}{0:dd-MMM-yyyy}}" Width="100"/>
-                    <DataGridTextColumn Header="Financial Year" Binding="{Binding FinancialYear}" Width="95"/>
-                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="100"/>
-                    <DataGridTextColumn Header="Responsible" Binding="{Binding ResponsiblePerson}" Width="125"/>
-                    <DataGridTextColumn Header="Action Required" Binding="{Binding ActionRequired}" Width="*"/>
-                    <DataGridTextColumn Header="Action Taken" Binding="{Binding ActionTaken}" Width="*"/>
-                    <DataGridTextColumn Header="Updated" Binding="{Binding UpdatedAt, StringFormat={}{0:dd-MMM-yyyy HH:mm}}" Width="125"/>
-                </DataGrid.Columns>
-            </DataGrid>
-        </Border>
-        <Border Grid.Row="2" Style="{StaticResource CardStyle}" Margin="0,12,0,0">
-            <StackPanel>
-                <WrapPanel>
-                    <Button Content="Edit" Command="{Binding EditCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"/>
-                    <Button Content="View Details" Command="{Binding ViewDetailsCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"/>
-                    <ComboBox Width="125" ItemsSource="{Binding StatusValues}" SelectedItem="{Binding NewStatus}" Margin="0,0,8,8"/>
-                    <TextBox Width="250" Text="{Binding ActionRemarks, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,8"/>
-                    <Button Content="Change Status" Command="{Binding ChangeStatusCommand}" ToolTip="Update the selected audit workflow status and log the change." Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
-                    <Button Content="Delete" Command="{Binding DeleteCommand}" Style="{StaticResource DangerButton}" Margin="0,0,8,8"/>
-                    <Button Content="CSV" Command="{Binding ExportCsvCommand}" ToolTip="Export the filtered audit records as CSV." Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
-                    <Button Content="Excel" Command="{Binding ExportExcelCommand}" ToolTip="Export the filtered audit records as Excel." Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
-                    <Button Content="PDF" Command="{Binding ExportPdfCommand}" ToolTip="Export the filtered audit records as PDF." Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
-                </WrapPanel>
-                <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"/>
-            </StackPanel>
-        </Border>
-    </Grid>
+            <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <DataGrid ItemsSource="{Binding AuditRecords.Items}" SelectedItem="{Binding SelectedRecord}">
+                        <DataGrid.InputBindings>
+                            <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding ViewDetailsCommand}"/>
+                        </DataGrid.InputBindings>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Audit no." Width="85" MinWidth="85" SortMemberPath="AuditNumber">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding AuditNumber}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Type" Width="140" MinWidth="140" SortMemberPath="AuditType">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding AuditType, Converter={local:WordsConverter}}" Style="{StaticResource BaseTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Binding="{Binding AuditDate, Mode=OneWay, StringFormat='{}{0:dd-MMM-yyyy}'}" Header="Date" Width="115" MinWidth="115"/>
+                            <DataGridTextColumn Binding="{Binding FinancialYear, Mode=OneWay}" Header="Financial year" Width="115" MinWidth="115"/>
+                            <DataGridTemplateColumn Header="Status" Width="115" MinWidth="115" SortMemberPath="Status">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Status, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Binding="{Binding ResponsiblePerson, Mode=OneWay}" Header="Responsible" Width="140" MinWidth="140"/>
+                            <DataGridTextColumn Binding="{Binding ActionRequired, Mode=OneWay}" Header="Action required" Width="*" MinWidth="140"/>
+                            <DataGridTextColumn Binding="{Binding ActionTaken, Mode=OneWay}" Header="Action taken" Width="*" MinWidth="120"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="No audit record matches these filters." Style="{StaticResource EmptyStateTextStyle}" Visibility="{Binding AuditRecords.IsEmpty, Converter={local:BooleanToVisibilityConverter}}" IsHitTestVisible="False"/>
+                    <ContentControl Grid.Row="1" Content="{Binding AuditRecords}" ContentTemplate="{StaticResource PagerTemplate}" Focusable="False"/>
+                </Grid>
+            </Border>
+            <WrapPanel Grid.Row="2" Margin="0,12,0,0">
+                <Button Content="Add Audit Record" Command="{Binding AddCommand}" Style="{StaticResource PrimaryButton}" ToolTip="The number is given automatically." Margin="0,0,8,8"/>
+                <Button Content="View Details" Command="{Binding ViewDetailsCommand}" ToolTip="Read or print the whole record." Margin="0,0,8,8"/>
+                <Button Content="Edit" Command="{Binding EditCommand}" ToolTip="Change the record." Margin="0,0,8,8"/>
+                <Button Content="{Binding NextStatusLabel}" Command="{Binding AdvanceStatusCommand}" Margin="0,0,8,8" ToolTip="Move the audit to its next status with remarks."/>
+                <Button Content="Archive" Command="{Binding DeleteCommand}" Style="{StaticResource DangerButton}" ToolTip="Remove it from the list." Margin="0,0,8,8"/>
+                <Button Content="Export CSV" Command="{Binding ExportCommand}" CommandParameter="CSV" ToolTip="Save the records as CSV." Margin="0,0,8,8"/>
+                <Button Content="Export Excel" Command="{Binding ExportCommand}" CommandParameter="Excel" ToolTip="Save the records as Excel." Margin="0,0,8,8"/>
+                <Button Content="Export PDF" Command="{Binding ExportCommand}" CommandParameter="PDF" ToolTip="Save the records as PDF." Margin="0,0,8,8"/>
+            </WrapPanel>
+        </Grid>
+    </ScrollViewer>
 </UserControl>

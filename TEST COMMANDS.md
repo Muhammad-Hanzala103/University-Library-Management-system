@@ -30,14 +30,7 @@ dotnet test KicsitLibrary.slnx --logger "console;verbosity=detailed"
 
 The test project uses a unique temporary SQLite directory and file per test under `%TEMP%\KicsitLibrary.Tests`. It never opens `KicsitLibrary.db`.
 
-Current expected result (post-Phase 13A login crash fix):
-
-```text
-Passed: 305
-Failed: 0
-Skipped: 0
-Duration: ~40-60s
-```
+All 455 tests are expected to pass on Windows. On Linux, eight tests that depend on Windows file locks and path rules fail.
 
 Post-Phase 13B note: All 305 tests pass successfully.
 Phase 13B Professional UI Polish Implementation Rescue is complete. Build passed. Tests passed with exact count of 305. Security scan passed. No public binary release was created. Installer remains pending. Repository rename remains manual. Cloud sync remains pending.

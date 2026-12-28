@@ -1,39 +1,75 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using KicsitLibrary.Core.Entities;
-using KicsitLibrary.Data;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
+using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Core.Models;
+using KicsitLibrary.Desktop.Services;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
-    public partial class UserManagementViewModel : ObservableObject
+    public partial class UserManagementViewModel : ObservableObject, INavigationTarget
     {
-        private readonly IServiceScopeFactory _scopeFactory;
+        private const string AllAccounts = "All accounts";
 
-        [ObservableProperty]
-        private ObservableCollection<User> _pendingRequests = new();
-
-        [ObservableProperty]
-        private User? _selectedRequest;
-
-        [ObservableProperty]
-        private string _statusMessage = string.Empty;
-
-        [ObservableProperty]
-        private string _errorMessage = string.Empty;
-
-        [ObservableProperty]
-        private bool _isBusy;
-
-        public UserManagementViewModel(IServiceScopeFactory scopeFactory)
+        private static readonly Dictionary<string, string?> StatusFilters = new()
         {
-            _scopeFactory = scopeFactory;
-            _ = RefreshAsync();
+            ["Pending requests"] = AccountStatuses.PendingApproval,
+            ["Approved"] = AccountStatuses.Approved,
+            ["Deactivated"] = AccountStatuses.Deactivated,
+            ["Rejected"] = AccountStatuses.Rejected,
+            [AllAccounts] = null
+        };
+
+        private readonly IAccountService _accountService;
+        private readonly IUserPromptService _promptService;
+
+        public IReadOnlyList<string> StatusOptions { get; } = StatusFilters.Keys.ToList();
+
+        [ObservableProperty] private ObservableCollection<AccountListItem> _accounts = [];
+        [ObservableProperty] private ObservableCollection<string> _roles = [];
+        [ObservableProperty] private string _selectedStatus = "Pending requests";
+        [ObservableProperty] private string _searchText = string.Empty;
+        [ObservableProperty] private string? _selectedRole;
+        [ObservableProperty] private int _pendingCount;
+        [ObservableProperty] private string _statusMessage = string.Empty;
+        [ObservableProperty] private string _errorMessage = string.Empty;
+        [ObservableProperty] private bool _isBusy;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasSelection))]
+        [NotifyCanExecuteChangedFor(nameof(ApproveCommand))]
+        [NotifyCanExecuteChangedFor(nameof(RejectCommand))]
+        [NotifyCanExecuteChangedFor(nameof(ChangeRoleCommand))]
+        [NotifyCanExecuteChangedFor(nameof(DeactivateCommand))]
+        [NotifyCanExecuteChangedFor(nameof(ReactivateCommand))]
+        [NotifyCanExecuteChangedFor(nameof(ResetPasswordCommand))]
+        [NotifyCanExecuteChangedFor(nameof(DisableTwoFactorCommand))]
+        private AccountListItem? _selectedAccount;
+
+        public bool HasSelection => SelectedAccount != null;
+
+        public UserManagementViewModel(IAccountService accountService, IUserPromptService promptService)
+        {
+            _accountService = accountService ?? throw new ArgumentNullException(nameof(accountService));
+            _promptService = promptService ?? throw new ArgumentNullException(nameof(promptService));
+        }
+
+        public async Task OnNavigatedToAsync(object? parameter)
+        {
+            Roles = new ObservableCollection<string>(await _accountService.GetAssignableRolesAsync());
+            await RefreshAsync();
+        }
+
+        partial void OnSelectedStatusChanged(string value) => _ = RefreshAsync();
+
+        partial void OnSelectedAccountChanged(AccountListItem? value)
+        {
+            var role = value == null ? null : value.AssignedRole.Length > 0 ? value.AssignedRole : value.RequestedRole;
+            SelectedRole = Roles.Contains(role ?? string.Empty) ? role : null;
         }
 
         [RelayCommand]
@@ -41,24 +77,19 @@ namespace KicsitLibrary.Desktop.ViewModels
         {
             IsBusy = true;
             ErrorMessage = string.Empty;
-            StatusMessage = string.Empty;
-
             try
             {
-                using var scope = _scopeFactory.CreateScope();
-                var context = scope.ServiceProvider.GetRequiredService<KicsitLibraryDbContext>();
-                
-                var pendingUsers = await context.Users
-                    .Where(u => !u.IsActive && !u.IsDeleted && u.AccountStatus == "PendingApproval")
-                    .OrderByDescending(u => u.CreatedAt)
-                    .ToListAsync();
-
-                PendingRequests = new ObservableCollection<User>(pendingUsers);
-                StatusMessage = $"Found {PendingRequests.Count} pending account requests.";
+                var selectedId = SelectedAccount?.UserId;
+                var all = await _accountService.GetAccountsAsync(null, SearchText);
+                PendingCount = all.Count(item => item.IsPending);
+                var status = StatusFilters.GetValueOrDefault(SelectedStatus);
+                Accounts = new ObservableCollection<AccountListItem>(
+                    all.Where(item => status == null || item.Status == status));
+                SelectedAccount = Accounts.FirstOrDefault(item => item.UserId == selectedId) ?? Accounts.FirstOrDefault();
             }
             catch (Exception ex)
             {
-                ErrorMessage = $"Error loading requests: {ex.Message}";
+                ErrorMessage = $"Accounts could not be loaded. {ex.Message}";
             }
             finally
             {
@@ -66,69 +97,139 @@ namespace KicsitLibrary.Desktop.ViewModels
             }
         }
 
-        [RelayCommand]
-        private async Task ApproveAsync()
+        private bool IsPendingSelected() => SelectedAccount?.IsPending == true;
+        private bool IsApprovedSelected() => SelectedAccount?.IsActive == true;
+        private bool IsDeactivatedSelected() => SelectedAccount?.Status == AccountStatuses.Deactivated;
+        private bool HasTwoFactor() => SelectedAccount is { IsActive: true, IsTwoFactorEnabled: true };
+
+        [RelayCommand(CanExecute = nameof(IsPendingSelected))]
+        private Task ApproveAsync()
         {
-            if (SelectedRequest == null) return;
+            var account = SelectedAccount!;
+            if (string.IsNullOrWhiteSpace(SelectedRole))
+            {
+                ErrorMessage = "Choose the role for this account first.";
+                return Task.CompletedTask;
+            }
 
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-
-            try
-            {
-                using var scope = _scopeFactory.CreateScope();
-                var context = scope.ServiceProvider.GetRequiredService<KicsitLibraryDbContext>();
-                
-                var user = await context.Users.FindAsync(SelectedRequest.Id);
-                if (user != null)
-                {
-                    user.IsActive = true;
-                    user.AccountStatus = "Approved";
-                    user.UpdatedAt = DateTime.UtcNow;
-                    await context.SaveChangesAsync();
-                    
-                    StatusMessage = $"User {user.Username} approved successfully.";
-                    await RefreshAsync();
-                }
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Error approving user: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
+            var warning = account.HasLinkedRecord || string.IsNullOrWhiteSpace(account.MemberNumber)
+                ? string.Empty
+                : $"\n\n{account.LinkedRecord}.";
+            return _promptService.Confirm(
+                "Approve account",
+                $"{account.FullName} will be able to sign in as {SelectedRole}.{warning}",
+                "Approve")
+                ? RunAsync(() => _accountService.ApproveAsync(account.UserId, SelectedRole, null))
+                : Task.CompletedTask;
         }
 
-        [RelayCommand]
-        private async Task RejectAsync()
+        [RelayCommand(CanExecute = nameof(IsPendingSelected))]
+        private Task RejectAsync()
         {
-            if (SelectedRequest == null) return;
+            var account = SelectedAccount!;
+            var reason = _promptService.AskForText(
+                "Reject request",
+                $"The request from {account.FullName} will be closed.",
+                "Reason",
+                "Reject",
+                isDangerous: true);
+            return reason == null
+                ? Task.CompletedTask
+                : RunAsync(() => _accountService.RejectAsync(account.UserId, reason));
+        }
 
+        [RelayCommand(CanExecute = nameof(IsApprovedSelected))]
+        private Task ChangeRoleAsync()
+        {
+            var account = SelectedAccount!;
+            if (string.IsNullOrWhiteSpace(SelectedRole) || SelectedRole == account.AssignedRole)
+            {
+                ErrorMessage = "Choose a different role first.";
+                return Task.CompletedTask;
+            }
+
+            return _promptService.Confirm("Change role", $"{account.FullName} will become {SelectedRole}.", "Change role")
+                ? RunAsync(() => _accountService.ChangeRoleAsync(account.UserId, SelectedRole))
+                : Task.CompletedTask;
+        }
+
+        [RelayCommand(CanExecute = nameof(IsApprovedSelected))]
+        private Task DeactivateAsync()
+        {
+            var account = SelectedAccount!;
+            var reason = _promptService.AskForText(
+                "Deactivate account",
+                $"{account.FullName} will not be able to sign in. The records stay in the system.",
+                "Reason",
+                "Deactivate",
+                isDangerous: true);
+            return reason == null
+                ? Task.CompletedTask
+                : RunAsync(() => _accountService.DeactivateAsync(account.UserId, reason));
+        }
+
+        [RelayCommand(CanExecute = nameof(IsDeactivatedSelected))]
+        private Task ReactivateAsync() =>
+            RunAsync(() => _accountService.ReactivateAsync(SelectedAccount!.UserId));
+
+        [RelayCommand(CanExecute = nameof(IsApprovedSelected))]
+        private async Task ResetPasswordAsync()
+        {
+            var account = SelectedAccount!;
+            if (!_promptService.Confirm(
+                    "Set temporary password",
+                    $"The current password of {account.FullName} will stop working.",
+                    "Set password",
+                    isDangerous: true))
+            {
+                return;
+            }
+
+            await RunAsync(async () =>
+            {
+                var result = await _accountService.IssueTemporaryPasswordAsync(account.UserId);
+                if (result is { Succeeded: true, TemporaryPassword: not null })
+                {
+                    _promptService.ShowSecret("Temporary password", result.Message, result.TemporaryPassword);
+                }
+
+                return result;
+            });
+        }
+
+        [RelayCommand(CanExecute = nameof(HasTwoFactor))]
+        private Task DisableTwoFactorAsync()
+        {
+            var account = SelectedAccount!;
+            return _promptService.Confirm(
+                "Turn off two factor authentication",
+                $"{account.FullName} will sign in with the password only. Verify the person before you continue.",
+                "Turn off",
+                isDangerous: true)
+                ? RunAsync(() => _accountService.DisableTwoFactorAsync(account.UserId))
+                : Task.CompletedTask;
+        }
+
+        private async Task RunAsync(Func<Task<AccountOperationResult>> operation)
+        {
             IsBusy = true;
-            ErrorMessage = string.Empty;
-
+            ErrorMessage = StatusMessage = string.Empty;
             try
             {
-                using var scope = _scopeFactory.CreateScope();
-                var context = scope.ServiceProvider.GetRequiredService<KicsitLibraryDbContext>();
-                
-                var user = await context.Users.FindAsync(SelectedRequest.Id);
-                if (user != null)
+                var result = await operation();
+                await RefreshAsync();
+                if (result.Succeeded)
                 {
-                    user.AccountStatus = "Rejected";
-                    user.IsDeleted = true;
-                    user.UpdatedAt = DateTime.UtcNow;
-                    await context.SaveChangesAsync();
-                    
-                    StatusMessage = $"User {user.Username} rejected.";
-                    await RefreshAsync();
+                    StatusMessage = result.Message;
+                }
+                else
+                {
+                    ErrorMessage = result.Message;
                 }
             }
             catch (Exception ex)
             {
-                ErrorMessage = $"Error rejecting user: {ex.Message}";
+                ErrorMessage = $"The change could not be saved. {ex.Message}";
             }
             finally
             {

@@ -1,386 +1,231 @@
 <UserControl x:Class="KicsitLibrary.Desktop.Views.IssueMaterialView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:KicsitLibrary.Desktop"
-             xmlns:coreEnums="clr-namespace:KicsitLibrary.Core.Enums;assembly=KicsitLibrary.Core"
-             mc:Ignorable="d" 
-             d:DesignHeight="750" d:DesignWidth="1100" Background="Transparent">
-    
-    <UserControl.Resources>
-        <!-- Golden focus bounding rings and hover states for Form Elements -->
-        <Style TargetType="TextBox" BasedOn="{StaticResource StyledTextBox}">
-            <Style.Triggers>
-                <Trigger Property="IsFocused" Value="True">
-                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                    <Setter Property="BorderThickness" Value="2"/>
-                    <Setter Property="Effect">
-                        <Setter.Value>
-                            <DropShadowEffect Color="#D97706" BlurRadius="8" ShadowDepth="0" Opacity="0.5"/>
-                        </Setter.Value>
-                    </Setter>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-        <Style TargetType="ComboBox">
-            <Setter Property="Background" Value="{StaticResource CardBgBrush}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextDarkBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="8,6"/>
-            <Setter Property="MinHeight" Value="36"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Style.Triggers>
-                <Trigger Property="IsFocused" Value="True">
-                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                    <Setter Property="BorderThickness" Value="2"/>
-                    <Setter Property="Effect">
-                        <Setter.Value>
-                            <DropShadowEffect Color="#D97706" BlurRadius="8" ShadowDepth="0" Opacity="0.5"/>
-                        </Setter.Value>
-                    </Setter>
-                </Trigger>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="BorderBrush" Value="{StaticResource AccentHoverBrush}"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-    </UserControl.Resources>
-
-    <UserControl.Triggers>
-        <EventTrigger RoutedEvent="UserControl.Loaded">
-            <BeginStoryboard>
-                <Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="MainWorkspaceGrid"
-                                     Storyboard.TargetProperty="Opacity"
-                                     From="0" To="1" Duration="0:0:0.3">
-                        <DoubleAnimation.EasingFunction>
-                            <CubicEase EasingMode="EaseOut"/>
-                        </DoubleAnimation.EasingFunction>
-                    </DoubleAnimation>
-                    <ThicknessAnimation Storyboard.TargetName="MainWorkspaceGrid"
-                                        Storyboard.TargetProperty="Margin"
-                                        From="0,15,0,0" To="0,0,0,0" Duration="0:0:0.3">
-                        <ThicknessAnimation.EasingFunction>
-                            <CubicEase EasingMode="EaseOut"/>
-                        </ThicknessAnimation.EasingFunction>
-                    </ThicknessAnimation>
-                </Storyboard>
-            </BeginStoryboard>
-        </EventTrigger>
-    </UserControl.Triggers>
-    
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-
-        <!-- Loader Progress Bar -->
-        <ProgressBar Grid.Row="0" Height="4" IsIndeterminate="True" 
-                     Visibility="{Binding IsBusy, Converter={local:BooleanToVisibilityConverter}}" 
-                     VerticalAlignment="Top" Margin="0,0,0,10"/>
-
-        <!-- Main Workspace split (Wide interactive Form on Left, Tracking Analytics on Right) -->
-        <Grid x:Name="MainWorkspaceGrid" Grid.Row="1">
+             xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers">
+    <ScrollViewer helpers:PageLayout.MinContentHeight="810" Style="{StaticResource PageScrollStyle}">
+        <Grid Margin="24,16,24,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.2*"/>
+                <ColumnDefinition Width="320"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-
-            <!-- LEFT PANEL: Search / Scan Input Form (Wide Column) -->
-            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,15,0">
-                <StackPanel>
-                    <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12" VerticalAlignment="Top">
-                        <StackPanel>
-                            <!-- Enterprise Header Status -->
-                            <DockPanel Margin="0,0,0,15">
-                                <StackPanel>
-                                    <TextBlock Text="ILM-O-KUTUB ENTERPRISE NETWORK" FontSize="9" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"/>
-                                    <TextBlock Text="CHECKOUT TRANSACTION" FontSize="16" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}"/>
-                                </StackPanel>
-                                <Border Background="#D1FAE5" BorderBrush="#10B981" BorderThickness="1" CornerRadius="4" Padding="6,3" VerticalAlignment="Center" HorizontalAlignment="Right" DockPanel.Dock="Right">
-                                    <TextBlock Text="Counter-01 ACTIVE" FontSize="9" FontWeight="Bold" Foreground="#065F46"/>
-                                </Border>
-                            </DockPanel>
-
-                            <!-- Member Type Selection -->
-                            <TextBlock Text="Member Category *" Style="{StaticResource BaseTextBlockStyle}" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,4"/>
-                            <ComboBox Height="36" Margin="0,0,0,12" SelectedValue="{Binding SelectedMemberType}" SelectedValuePath="Tag">
-                                <ComboBoxItem Content="Student" Tag="{x:Static coreEnums:MemberType.Student}"/>
-                                <ComboBoxItem Content="Faculty / Staff" Tag="{x:Static coreEnums:MemberType.FacultyStaff}"/>
-                            </ComboBox>
-
-                            <!-- Member Identifier -->
-                            <TextBlock Text="Member Registration / Personnel ID *" Style="{StaticResource BaseTextBlockStyle}" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,4"/>
-                            <Grid>
-                                <TextBox x:Name="MemberIdentifierTextBox" Style="{StaticResource StyledTextBox}" Text="{Binding MemberIdentifier, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12"/>
-                                <Popup IsOpen="{Binding ShowSuggestions}" PlacementTarget="{Binding ElementName=MemberIdentifierTextBox}" Placement="Bottom" StaysOpen="False" Width="{Binding ElementName=MemberIdentifierTextBox, Path=ActualWidth}">
-                                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="{StaticResource CardBgBrush}" MaxHeight="200" CornerRadius="4">
-                                        <ListBox ItemsSource="{Binding StudentSuggestions}" SelectedItem="{Binding SelectedStudentSuggestion}" BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <StackPanel Grid.ColumnSpan="2">
+                <TextBlock Text="Scan member and material details to complete a library checkout." Style="{StaticResource SubtitleTextStyle}" Margin="0,0,0,12"/>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MessagesTemplate}" Focusable="False"/>
+            </StackPanel>
+            <Border Grid.Row="1" Style="{StaticResource CardStyle}" Margin="0,0,14,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <StackPanel>
+                        <TextBlock Text="Checkout" Style="{StaticResource CardTitleStyle}"/>
+                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Member category" Margin="0,0,0,12">
+                            <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" DisplayMemberPath="Name"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Member search" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBox x:Name="MemberSearchBox" Text="{Binding MemberSearch, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Type a name or number"/>
+                                <Popup IsOpen="{Binding ShowSuggestions, Mode=TwoWay}" StaysOpen="False" PlacementTarget="{Binding ElementName=MemberSearchBox}"
+                                       Placement="Bottom" AllowsTransparency="True" Width="{Binding ActualWidth, ElementName=MemberSearchBox}">
+                                    <Border Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="4" Margin="0,4,0,0">
+                                        <ListBox ItemsSource="{Binding Suggestions}" SelectedItem="{Binding SelectedSuggestion}" MaxHeight="280"
+                                                 TextOptions.TextFormattingMode="Display" FontFamily="{StaticResource UiFont}">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
-                                                    <StackPanel Margin="5">
-                                                        <TextBlock Text="{Binding RegistrationNumber}" FontWeight="Bold"/>
-                                                        <TextBlock Text="{Binding Name}" FontSize="11"/>
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding Program}" FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
-                                                            <TextBlock Text=" - " FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
-                                                            <TextBlock Text="{Binding Department}" FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
-                                                        </StackPanel>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource BaseTextBlockStyle}" FontWeight="SemiBold"/>
+                                                        <TextBlock Style="{StaticResource CaptionTextStyle}"><Run Text="{Binding Number, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding Department, Mode=OneWay}"/></TextBlock>
                                                     </StackPanel>
                                                 </DataTemplate>
                                             </ListBox.ItemTemplate>
                                         </ListBox>
                                     </Border>
                                 </Popup>
-                            </Grid>
-
-                            <!-- Book Accession Number -->
-                            <TextBlock Text="Book Accession Number *" Style="{StaticResource BaseTextBlockStyle}" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,4"/>
-                            <TextBox Style="{StaticResource StyledTextBox}" Text="{Binding AccessionNumber, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" FontSize="16" Padding="10" Background="#F0F9FF" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1.5"/>
-
-                            <!-- Auto-Add Checkbox -->
-                            <CheckBox Content="Auto-Add copy to checkout cart on scan" 
-                                      IsChecked="{Binding AutoAddOnScan, Mode=TwoWay}"
-                                      Foreground="{StaticResource TextMutedBrush}" 
-                                      FontSize="11" Margin="0,0,0,15"/>
-
-                            <!-- Operational Bounds Info (Responsive micro-notes) -->
-                            <Border BorderThickness="1" BorderBrush="{StaticResource BorderBrush}" Background="{StaticResource BgBrush}" CornerRadius="4" Padding="10" Margin="0,0,0,15">
-                                <StackPanel>
-                                    <TextBlock Text="ABSOLUTE PERSISTENCE LIMITS" FontSize="10" FontWeight="Bold" Foreground="{StaticResource SecondaryBrush}" Margin="0,0,0,4"/>
-                                    <BulletDecorator Margin="0,2,0,0">
-                                        <BulletDecorator.Bullet>
-                                            <Ellipse Width="4" Height="4" Fill="{StaticResource AccentBrush}"/>
-                                        </BulletDecorator.Bullet>
-                                        <TextBlock Text=" Student limit: Max 5 books. Regular checkout duration is 14 days." FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
-                                    </BulletDecorator>
-                                    <BulletDecorator Margin="0,2,0,0">
-                                        <BulletDecorator.Bullet>
-                                            <Ellipse Width="4" Height="4" Fill="{StaticResource AccentBrush}"/>
-                                        </BulletDecorator.Bullet>
-                                        <TextBlock Text=" Faculty / Staff limit: Max 10 books. Checkout duration is 30 days." FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
-                                    </BulletDecorator>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Action Buttons -->
-                            <Button Content="🔍 Validate / Add to Cart" Style="{StaticResource PrimaryButton}" Command="{Binding ValidateDetailsCommand}" ToolTip="Lookup member privileges and add copy barcode to checkout queue." Margin="0,0,0,8" Height="38"/>
-                            <Button Content="➕ Add Current Copy Manually" Style="{StaticResource SecondaryButton}" Command="{Binding AddToCartCommand}" ToolTip="Add currently searched book copy to checkout cart." Margin="0,0,0,8" Height="38"/>
-                            <Button Content="🧹 Clear Form Fields" Style="{StaticResource SecondaryButton}" Command="{Binding ClearAllCommand}" ToolTip="Clear member search and barcodes form." Height="38"/>
+                            </StackPanel>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Registration or personnel number" Margin="0,0,0,12">
+                            <TextBox Text="{Binding MemberNumber, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Scan or type">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Enter" Command="{Binding ValidateEligibilityCommand}"/>
+                                </TextBox.InputBindings>
+                            </TextBox>
+                        </HeaderedContentControl>
+                        <Button Content="Validate Eligibility" Command="{Binding ValidateEligibilityCommand}" ToolTip="Check loans, fines and clearance of the member." HorizontalAlignment="Stretch" Margin="0,0,0,18"/>
+                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Accession number" Margin="0,0,0,12">
+                            <TextBox Text="{Binding AccessionNumber, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Scan or type, then press Enter">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Enter" Command="{Binding LookupMaterialCommand}"/>
+                                </TextBox.InputBindings>
+                            </TextBox>
+                        </HeaderedContentControl>
+                        <Button Content="Lookup Material" Command="{Binding LookupMaterialCommand}" ToolTip="Find the copy and add it to the checkout." HorizontalAlignment="Stretch" Margin="0,0,0,18"/>
+                        <Button Content="Clear Form" Command="{Binding ClearFormCommand}" ToolTip="Start a new checkout." HorizontalAlignment="Stretch" Margin="0"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+            <Grid Grid.Row="1" Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource CardStyle}" Margin="0,0,12,12">
+                        <StackPanel>
+                            <TextBlock Text="Selected member" Style="{StaticResource CardTitleStyle}"/>
+                            <TextBlock Text="Search a member or enter a number." Style="{StaticResource SubtitleTextStyle}" Visibility="{Binding HasMember, Converter={local:BooleanToVisibilityConverter}, ConverterParameter=Inverse}"/>
+                            <StackPanel Visibility="{Binding HasMember, Converter={local:BooleanToVisibilityConverter}}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Member.Name}" Style="{StaticResource BaseTextBlockStyle}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Member.Number}" Style="{StaticResource CopyTextStyle}" ToolTip="Click to copy"/>
+                                        <TextBlock Text="{Binding Member.Detail}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Member.Department}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Width="58" Height="66" Background="{StaticResource SubtleBgBrush}" CornerRadius="4" VerticalAlignment="Top">
+                                        <Grid>
+                                            <TextBlock Text="&#xE77B;" Style="{StaticResource IconTextStyle}" FontSize="22" Foreground="{StaticResource TextMutedBrush}"/>
+                                            <Image Source="{Binding Member.PhotoPath, Converter={local:ImagePathConverter}}" Stretch="UniformToFill"/>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                                <UniformGrid Columns="3" Margin="0,10,0,0">
+                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Account">
+                                        <TextBlock Text="{Binding Member.StatusText}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                    </HeaderedContentControl>
+                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Loans">
+                                        <TextBlock Text="{Binding LoanSummary}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                    </HeaderedContentControl>
+                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Unpaid fines">
+                                        <TextBlock Text="{Binding FineSummary}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                    </HeaderedContentControl>
+                                </UniformGrid>
+                                <Button Content="Open Profile" Command="{Binding OpenProfileCommand}" Style="{StaticResource LinkButton}" ToolTip="Show loans, fines and reservations." HorizontalAlignment="Left" Margin="0"/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
-
-                    <!-- Scanned Book metadata preview card -->
-                    <Border Style="{StaticResource CardStyle}" Visibility="{Binding IsBookFound, Converter={local:BooleanToVisibilityConverter}}" Margin="0,0,0,12">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Width="36" Height="36" CornerRadius="18" Background="#EFF6FF" VerticalAlignment="Top" Margin="0,0,12,0">
-                                <TextBlock Text="📖" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <StackPanel Grid.Column="1">
-                                <TextBlock Text="SCANNED BOOK COPY PREVIEW" FontSize="9" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,3"/>
-                                <TextBlock Text="{Binding BookTitle}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{Binding BookAuthorDisplay, StringFormat='Subject: {0}'}" FontSize="11" Margin="0,2,0,0"/>
-                                <TextBlock Text="{Binding LoadedCopy.Location, StringFormat='Location: {0}'}" FontSize="11" Margin="0,2,0,0"/>
-                                <TextBlock Text="{Binding BookStatusDisplay, StringFormat='Status: {0}'}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
-
-            <!-- RIGHT PANEL: Checkout Cart & Verification Details (Operational Analytics) -->
-            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <!-- CART AND SYSTEM STATUS CARDS -->
-                    <!-- Cart Card -->
-                    <Border Grid.Row="0" Style="{StaticResource CardStyle}" Margin="5,0,0,12" BorderBrush="{StaticResource PrimaryBrush}" BorderThickness="1.5,1,1,1">
+                    <Border Grid.Column="1" Style="{StaticResource CardStyle}" Margin="0,0,0,12">
                         <StackPanel>
-                            <DockPanel Margin="0,0,0,10">
-                                <TextBlock Text="🛒 CHECKOUT CART" FontSize="14" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" VerticalAlignment="Center"/>
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding Cart.Count, StringFormat='{}{0} item(s) scanned'}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
-                            </DockPanel>
-
-                            <DataGrid ItemsSource="{Binding Cart}" AutoGenerateColumns="False" IsReadOnly="True"
-                                      HeadersVisibility="Column" SelectionMode="Single"
-                                      Background="Transparent" RowBackground="White" AlternatingRowBackground="#F8FAFC"
-                                      BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                                      GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E5E7EB"
-                                      MinHeight="150" MaxHeight="250">
+                            <TextBlock Text="Selected material" Style="{StaticResource CardTitleStyle}"/>
+                            <TextBlock Text="Scan or enter an accession number." Style="{StaticResource SubtitleTextStyle}" Visibility="{Binding HasMaterial, Converter={local:BooleanToVisibilityConverter}, ConverterParameter=Inverse}"/>
+                            <StackPanel Visibility="{Binding HasMaterial, Converter={local:BooleanToVisibilityConverter}}">
+                                <TextBlock Text="{Binding Material.Title}" Style="{StaticResource BaseTextBlockStyle}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="46"/>
+                                <TextBlock Text="{Binding Material.AccessionNumber}" Style="{StaticResource CopyTextStyle}" ToolTip="Click to copy"/>
+                                <TextBlock Text="{Binding Material.Authors}" Style="{StaticResource CaptionTextStyle}" TextTrimming="CharacterEllipsis"/>
+                                <UniformGrid Columns="4" Margin="0,8,0,0">
+                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Status">
+                                        <TextBlock Text="{Binding Material.Status}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                    </HeaderedContentControl>
+                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Type">
+                                        <TextBlock Text="{Binding Material.MaterialType}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                    </HeaderedContentControl>
+                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Edition">
+                                        <TextBlock Text="{Binding Material.Edition}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                    </HeaderedContentControl>
+                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Publisher">
+                                        <TextBlock Text="{Binding Material.Publisher}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                    </HeaderedContentControl>
+                                </UniformGrid>
+                                <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Location" Margin="0,2,0,0">
+                                    <TextBlock Text="{Binding Material.Location}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                </HeaderedContentControl>
+                                <TextBlock Text="{Binding Material.BlockReason}" Style="{StaticResource ValidationMessageStyle}" Visibility="{Binding Material.BlockReason, Converter={local:StringVisibilityConverter}}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+                <Border Grid.Row="1" Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Checkout summary" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4"/>
+                            <TextBlock Text="{Binding EligibilityMessage}" Style="{StaticResource BaseTextBlockStyle}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                            <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Due date" Width="190" HorizontalAlignment="Left" Margin="0,8,0,8">
+                                <DatePicker SelectedDate="{Binding DueDate}" ToolTip="The usual loan period is filled in. Choose another day when needed."/>
+                            </HeaderedContentControl>
+                            <ItemsControl ItemsSource="{Binding Cart}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,2">
+                                            <Button DockPanel.Dock="Right" Content="Remove" Style="{StaticResource LinkButton}"
+                                                    Command="{Binding DataContext.RemoveFromCartCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"/>
+                                            <TextBlock Text="{Binding AccessionNumber}" Style="{StaticResource CopyTextStyle}" Width="120" ToolTip="Click to copy"/>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Location}" Style="{StaticResource CaptionTextStyle}" Margin="12,0,8,0"/>
+                                            <TextBlock Text="{Binding Title}" Style="{StaticResource BaseTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <WrapPanel Grid.Row="1" Margin="0,8,0,0">
+                            <Button Content="Issue Material" Command="{Binding IssueMaterialCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Complete the checkout." Margin="0,0,8,8"/>
+                            <Button Content="Reserve Instead" Command="{Binding ReserveInsteadCommand}" ToolTip="Open a reservation for this title." IsEnabled="{Binding CanReserve}" Margin="0,0,8,8"/>
+                            <Button Content="Print Slip" Command="{Binding PrintSlipCommand}" ToolTip="Show the slip of the last checkout or of the current loans." IsEnabled="{Binding CanPrintSlip}" Margin="0,0,8,8"/>
+                        </WrapPanel>
+                    </Grid>
+                </Border>
+                <Border Grid.Row="2" Style="{StaticResource CardStyle}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Current active issues" Style="{StaticResource CardTitleStyle}"/>
+                        <Grid Grid.Row="1">
+                            <DataGrid ItemsSource="{Binding ActiveIssues}">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Accession No." Binding="{Binding AccessionNumber}" Width="110" FontWeight="SemiBold"/>
-                                    <DataGridTemplateColumn Header="Vector Barcode" Width="140">
+                                    <DataGridTemplateColumn Header="Issue no." Width="105" MinWidth="105" SortMemberPath="IssueNumber">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <Image Source="{Binding AccessionNumber, Converter={local:BarcodeConverter}}" Height="26" Stretch="Uniform" Margin="4,2"/>
+                                                <TextBlock Text="{Binding IssueNumber}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="Book Title" Binding="{Binding BookMaster.Title}" Width="*"/>
-                                    <DataGridTextColumn Header="Rack / Shelf" Binding="{Binding Location}" Width="120"/>
-                                    <DataGridTemplateColumn Width="60" Header="Action">
+                                    <DataGridTemplateColumn Header="Accession" Width="140" MinWidth="140" SortMemberPath="AccessionNumber">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <Button Content="❌" 
-                                                        Command="{Binding DataContext.RemoveFromCartCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" 
-                                                        CommandParameter="{Binding}"
-                                                        Background="Transparent" BorderThickness="0" Cursor="Hand" Foreground="Red" FontSize="11" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="{Binding AccessionNumber}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Binding="{Binding Title, Mode=OneWay}" Header="Title" Width="*" MinWidth="105"/>
+                                    <DataGridTextColumn Binding="{Binding DueOn, Mode=OneWay, StringFormat='{}{0:dd-MMM-yyyy}'}" Header="Due" Width="110" MinWidth="110"/>
+                                    <DataGridTemplateColumn Header="State" Width="140" MinWidth="140" SortMemberPath="State">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding State, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="" Width="80" MinWidth="80">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Content="Renew" Style="{StaticResource LinkButton}" Margin="0,0,6,0" Command="{Binding DataContext.RenewLoanCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" ToolTip="Start a new loan period today."/>
+                                                </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
-
-                            <TextBlock Text="Checkout Cart is empty. Scan accession numbers on the left to add items." 
-                                       FontSize="12" FontStyle="Italic" Foreground="{StaticResource TextMutedBrush}"
-                                       Margin="0,25,0,20" HorizontalAlignment="Center"
-                                       Visibility="{Binding Cart.Count, Converter={local:CountToVisibilityConverter}, ConverterParameter=Inverse}"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Borrower Card (Visible when member found) -->
-                    <Border Grid.Row="1" Style="{StaticResource CardStyle}" Margin="5,0,0,12" Visibility="{Binding IsMemberFound, Converter={local:BooleanToVisibilityConverter}}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="80"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="2*"/>
-                            </Grid.ColumnDefinitions>
-
-                            <!-- Member photo -->
-                            <Border Grid.Column="0" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Height="90" Width="70" Background="#F8F9FA" VerticalAlignment="Top" HorizontalAlignment="Left">
-                                <Grid>
-                                    <Image Source="{Binding MemberPhotoPath}" Stretch="UniformToFill" Margin="2"
-                                           Visibility="{Binding MemberPhotoPath, Converter={local:StringVisibilityConverter}}"/>
-                                    <TextBlock Text="👤" FontSize="28" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               Visibility="{Binding MemberPhotoPath, Converter={local:StringVisibilityConverter}, ConverterParameter=Inverse}"/>
-                                </Grid>
-                            </Border>
-
-                            <!-- Member Details -->
-                            <StackPanel Grid.Column="1" Margin="10,0,10,0">
-                                <TextBlock Text="MEMBER PROFILE" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,4"/>
-                                <TextBlock Text="{Binding MemberName}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}"/>
-                                <TextBlock Text="{Binding MemberDetailDisplay}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,1,0,0"/>
-                                <TextBlock Text="{Binding MemberDepartment}" FontSize="12" Foreground="{StaticResource TextMutedBrush}"/>
-                                <TextBlock Text="{Binding MemberStatusDisplay}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0"/>
-                            </StackPanel>
-
-                            <!-- Limits and Overdues -->
-                            <Border Grid.Column="2" BorderThickness="1,0,0,0" BorderBrush="{StaticResource BorderBrush}" Padding="15,0,0,0">
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="*"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    
-                                    <UniformGrid Columns="3" Grid.Row="0">
-                                        <StackPanel>
-                                            <TextBlock Text="Currently Issued" FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
-                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                <TextBlock Text="{Binding CurrentIssuedCount}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}"/>
-                                                <TextBlock Text=" / " FontSize="16" Foreground="{StaticResource TextMutedBrush}"/>
-                                                <TextBlock Text="{Binding MaxAllowedLimit}" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
-                                            </StackPanel>
-                                        </StackPanel>
-
-                                        <StackPanel>
-                                            <TextBlock Text="Outstanding Fines" FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
-                                            <TextBlock Text="{Binding PendingFinesTotal, StringFormat='Rs. {0:N0}'}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,2,0,0"/>
-                                        </StackPanel>
-
-                                        <StackPanel>
-                                            <TextBlock Text="Overdue Books" FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
-                                            <TextBlock Text="❌ YES (Blocked)" FontSize="12" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" Margin="0,4,0,0" Visibility="{Binding HasActiveOverdue, Converter={local:BooleanToVisibilityConverter}}"/>
-                                            <TextBlock Text="✅ None" FontSize="12" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0" Visibility="{Binding HasActiveOverdue, Converter={local:BooleanToVisibilityConverter}, ConverterParameter=Inverse}"/>
-                                        </StackPanel>
-                                    </UniformGrid>
-
-                                    <!-- Eligibility Banner -->
-                                    <Border Grid.Row="1" CornerRadius="4" Padding="8" Margin="0,8,0,0">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsEligible}" Value="True">
-                                                        <Setter Property="Background" Value="#DEF7EC"/>
-                                                        <Setter Property="BorderBrush" Value="#31C48D"/>
-                                                        <Setter Property="BorderThickness" Value="1"/>
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsEligible}" Value="False">
-                                                        <Setter Property="Background" Value="#FDE8E8"/>
-                                                        <Setter Property="BorderBrush" Value="#F8B4B4"/>
-                                                        <Setter Property="BorderThickness" Value="1"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <TextBlock Text="{Binding EligibilityMessage}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsEligible}" Value="True">
-                                                            <Setter Property="Foreground" Value="#03543F"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding IsEligible}" Value="False">
-                                                            <Setter Property="Foreground" Value="#9B1C1C"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </Border>
-                                </Grid>
-                            </Border>
+                            <TextBlock Text="The selected member has no loans." Style="{StaticResource EmptyStateTextStyle}" Visibility="{Binding HasActiveIssues, Converter={local:BooleanToVisibilityConverter}, ConverterParameter=Inverse}" IsHitTestVisible="False"/>
                         </Grid>
-                    </Border>
-
-                    <!-- Action panel & Print slips -->
-                    <StackPanel Grid.Row="2" Margin="5,0,0,0">
-                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12" Visibility="{Binding IsMemberFound, Converter={local:BooleanToVisibilityConverter}}">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                
-                                <Button Grid.Column="0" Content="📥 Confirm Bulk Checkout" Style="{StaticResource PrimaryButton}" Height="45" FontSize="14" FontWeight="Bold"
-                                        Command="{Binding ConfirmIssueCommand}" IsEnabled="{Binding IsEligible}" Margin="0,0,10,0" ToolTip="Finalize checkout for all items in the cart."/>
-
-                                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                    <Button Content="⏳ Reserve Title" Style="{StaticResource SecondaryButton}" Command="{Binding ReserveInsteadCommand}" ToolTip="Reserve a hold request for the book master instead." Height="45" Margin="0,0,8,0" Padding="15,0"/>
-                                    <Button Content="🖨 Print Receipt Slip" Style="{StaticResource SecondaryButton}" Command="{Binding PrintSlipCommand}" ToolTip="Generate checkout transaction slip." Height="45" Margin="0,0,8,0" Padding="15,0"/>
-                                    <Button Content="🧹 Clear Cart" Style="{StaticResource DangerButton}" Command="{Binding ClearCartCommand}" ToolTip="Empty all scanned items." Height="45" Padding="15,0"/>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-
-                        <!-- Monospace Slip Output -->
-                        <Border Style="{StaticResource CardStyle}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#F1F5F9"
-                                Visibility="{Binding StatusMessage, Converter={local:StringVisibilityConverter}}">
-                            <StackPanel>
-                                <TextBlock Text="TRANSACTION STATUS &amp; RECEIPT PRINTER SLIP" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,8"/>
-                                <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
-                                    <TextBox Text="{Binding StatusMessage, Mode=OneWay}" 
-                                             FontFamily="Consolas" FontSize="12" Background="Transparent" 
-                                             BorderThickness="0" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"/>
-                                </ScrollViewer>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </Grid>
-            </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
-    </Grid>
+    </ScrollViewer>
 </UserControl>

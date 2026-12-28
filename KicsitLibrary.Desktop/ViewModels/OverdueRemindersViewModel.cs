@@ -1,428 +1,292 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using KicsitLibrary.Core.Enums;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
+using KicsitLibrary.Desktop.Helpers;
 using KicsitLibrary.Desktop.Services;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
-    public partial class OverdueRemindersViewModel : ObservableObject
+    public partial class OverdueRemindersViewModel : PageViewModel, INavigationTarget
     {
+        private const string LoadFailure = "The overdue list could not be loaded.";
+        private const string NotSent = "Not sent";
+
         private readonly IOverdueService _overdueService;
         private readonly IOverdueSchedulerService _schedulerService;
         private readonly INotificationService _notificationService;
+        private readonly IEmailDiagnosticsService _emailDiagnostics;
         private readonly IAuthenticationService _authenticationService;
-        private readonly IActivityLogService _logService;
         private readonly IRecordDetailsService _recordDetailsService;
         private readonly INavigationService _navigationService;
-        private List<OverdueItem> _allItems = [];
+        private IReadOnlyList<OverdueItem> _allItems = [];
 
-        public IReadOnlyList<string> MemberTypeOptions { get; } = ["All", "Student", "FacultyStaff"];
-        public IReadOnlyList<string> NotificationStatusOptions { get; } = ["All", "None", "Pending", "Failed", "Sent"];
+        public PagedList<OverdueItem> OverdueItems { get; } = new();
+        public IReadOnlyList<string> CategoryOptions { get; } = [MemberOptions.Any, .. MemberCategory.All.Select(item => item.Name)];
+        public IReadOnlyList<string> ReminderOptions { get; } = [MemberOptions.Any, NotSent, "Pending", "Failed", "Sent"];
+        public ObservableCollection<string> Departments { get; } = [MemberOptions.Any];
 
-        [ObservableProperty] private ObservableCollection<OverdueItem> _overdueItems = new();
-        [ObservableProperty] private OverdueItem? _selectedItem;
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(SendSelectedCommand))]
+        [NotifyCanExecuteChangedFor(nameof(OpenProfileCommand))]
+        [NotifyCanExecuteChangedFor(nameof(OpenMaterialCommand))]
+        private OverdueItem? _selectedItem;
+
         [ObservableProperty] private string _searchText = string.Empty;
-        [ObservableProperty] private string _selectedMemberType = "All";
-        [ObservableProperty] private string _minimumDaysOverdue = string.Empty;
-        [ObservableProperty] private string _maximumDaysOverdue = string.Empty;
+        [ObservableProperty] private string _selectedCategory = MemberOptions.Any;
+        [ObservableProperty] private string _selectedDepartment = MemberOptions.Any;
+        [ObservableProperty] private string _selectedReminder = MemberOptions.Any;
+        [ObservableProperty] private string _minimumDays = string.Empty;
         [ObservableProperty] private string _minimumFine = string.Empty;
-        [ObservableProperty] private string _maximumFine = string.Empty;
-        [ObservableProperty] private string _selectedNotificationStatus = "All";
-        
-        [ObservableProperty] private string _selectedDepartment = "All";
-        [ObservableProperty] private ObservableCollection<string> _departments = new() { "All" };
-        [ObservableProperty] private DateTime? _startDateFilter;
-        [ObservableProperty] private DateTime? _endDateFilter;
-        [ObservableProperty] private bool _excludeReturned = true;
-        [ObservableProperty] private bool _excludeResolved = true;
+        [ObservableProperty] private DateTime? _dueFrom;
+        [ObservableProperty] private DateTime? _dueTo;
+        [ObservableProperty] private bool _showReturned;
+        [ObservableProperty] private string _filterMessage = string.Empty;
 
-        [ObservableProperty] private string _statusMessage = string.Empty;
-        [ObservableProperty] private string _errorMessage = string.Empty;
-        [ObservableProperty] private bool _isBusy;
-        [ObservableProperty] private bool _schedulerEnabled;
-        [ObservableProperty] private bool _schedulerRunOnStartup;
-        [ObservableProperty] private int _schedulerIntervalMinutes;
-        [ObservableProperty] private bool _schedulerSendPendingEmails;
-        [ObservableProperty] private DateTime? _schedulerLastRunAt;
-        [ObservableProperty] private DateTime? _schedulerLastSuccessAt;
-        [ObservableProperty] private DateTime? _schedulerLastFailureAt;
-        [ObservableProperty] private string _schedulerLastMessage = string.Empty;
-        [ObservableProperty] private bool _schedulerIsRunning;
+        [ObservableProperty] private string _schedulerState = string.Empty;
+        [ObservableProperty] private bool _isSchedulerEnabled;
+        [ObservableProperty] private string _lastRun = "Never";
+        [ObservableProperty] private string _nextRun = "Not scheduled";
+        [ObservableProperty] private string _lastResult = "The scheduler has not run yet.";
+        [ObservableProperty] private string _emailState = string.Empty;
+        [ObservableProperty] private bool _isEmailReady;
+        [ObservableProperty] private int _pendingEmails;
+        [ObservableProperty] private int _failedEmails;
+        [ObservableProperty] private string _totalFine = string.Empty;
 
         public OverdueRemindersViewModel(
             IOverdueService overdueService,
             IOverdueSchedulerService schedulerService,
             INotificationService notificationService,
+            IEmailDiagnosticsService emailDiagnostics,
             IAuthenticationService authenticationService,
-            IActivityLogService logService,
             IRecordDetailsService recordDetailsService,
             INavigationService navigationService)
         {
             _overdueService = overdueService ?? throw new ArgumentNullException(nameof(overdueService));
             _schedulerService = schedulerService ?? throw new ArgumentNullException(nameof(schedulerService));
             _notificationService = notificationService ?? throw new ArgumentNullException(nameof(notificationService));
+            _emailDiagnostics = emailDiagnostics ?? throw new ArgumentNullException(nameof(emailDiagnostics));
             _authenticationService = authenticationService ?? throw new ArgumentNullException(nameof(authenticationService));
-            _logService = logService ?? throw new ArgumentNullException(nameof(logService));
             _recordDetailsService = recordDetailsService ?? throw new ArgumentNullException(nameof(recordDetailsService));
             _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
-            _ = RefreshAsync();
         }
+
+        public Task OnNavigatedToAsync(object? parameter) => RefreshAsync();
 
         partial void OnSearchTextChanged(string value) => ApplyFilters();
-        partial void OnSelectedMemberTypeChanged(string value) => ApplyFilters();
-        partial void OnMinimumDaysOverdueChanged(string value) => ApplyFilters();
-        partial void OnMaximumDaysOverdueChanged(string value) => ApplyFilters();
-        partial void OnMinimumFineChanged(string value) => ApplyFilters();
-        partial void OnMaximumFineChanged(string value) => ApplyFilters();
-        partial void OnSelectedNotificationStatusChanged(string value) => ApplyFilters();
+        partial void OnSelectedCategoryChanged(string value) => ApplyFilters();
         partial void OnSelectedDepartmentChanged(string value) => ApplyFilters();
-        partial void OnStartDateFilterChanged(DateTime? value) => ApplyFilters();
-        partial void OnEndDateFilterChanged(DateTime? value) => ApplyFilters();
-        partial void OnExcludeReturnedChanged(bool value) => ApplyFilters();
-        partial void OnExcludeResolvedChanged(bool value) => ApplyFilters();
+        partial void OnSelectedReminderChanged(string value) => ApplyFilters();
+        partial void OnMinimumDaysChanged(string value) => ApplyFilters();
+        partial void OnMinimumFineChanged(string value) => ApplyFilters();
+        partial void OnDueFromChanged(DateTime? value) => ApplyFilters();
+        partial void OnDueToChanged(DateTime? value) => ApplyFilters();
+        partial void OnShowReturnedChanged(bool value) => _ = RefreshAsync();
 
+        // ==========================================
+        // SCHEDULER
+        // ==========================================
         [RelayCommand]
-        public async Task RefreshAsync()
+        private Task RunSchedulerNowAsync() => RunAsync(async () =>
         {
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
+            var result = await _schedulerService.RunManualOverdueCheckAsync(CurrentUserId);
+            await LoadAsync();
+            if (result.Succeeded)
             {
-                _allItems = (await _overdueService.GetOverdueItemsAsync()).ToList();
-
-                var currentSelection = SelectedDepartment;
-                Departments.Clear();
-                Departments.Add("All");
-                var uniqueDepts = _allItems
-                    .Select(item => item.Department)
-                    .Where(d => !string.IsNullOrWhiteSpace(d))
-                    .Distinct()
-                    .OrderBy(d => d);
-                foreach (var dept in uniqueDepts)
-                {
-                    Departments.Add(dept);
-                }
-
-                if (Departments.Contains(currentSelection))
-                {
-                    SelectedDepartment = currentSelection;
-                }
-                else
-                {
-                    SelectedDepartment = "All";
-                }
-
-                ApplyFilters();
-                await LoadSchedulerStatusAsync();
-                StatusMessage = $"Loaded {_allItems.Count} overdue item(s).";
-                await _logService.LogActivityAsync(
-                    "Overdue View Refreshed",
-                    StatusMessage,
-                    CurrentUserId);
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Unable to load overdue items: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
-
-        [RelayCommand]
-        private async Task RunOverdueCheckAsync()
-        {
-            await ProcessAllAsync("Overdue check", scheduledRun: false);
-        }
-
-        [RelayCommand]
-        private async Task SendRemindersForAllEligibleAsync()
-        {
-            await ProcessAllAsync("Eligible reminder processing", scheduledRun: false);
-        }
-
-        [RelayCommand]
-        private async Task RunSchedulerNowAsync()
-        {
-            await ProcessAllAsync("Scheduler run", scheduledRun: true);
-        }
-
-        [RelayCommand]
-        private async Task RefreshSchedulerStatusAsync()
-        {
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
-            {
-                await LoadSchedulerStatusAsync();
-                StatusMessage = "Scheduler status refreshed.";
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Unable to refresh scheduler status: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
-
-        [RelayCommand]
-        private async Task SendReminderForSelectedAsync()
-        {
-            if (SelectedItem == null)
-            {
-                ErrorMessage = "Select an overdue item first.";
-                return;
-            }
-
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
-            {
-                var result = await _overdueService.CreateReminderForIssueAsync(
-                    SelectedItem.IssueRecordId,
-                    CurrentUserId);
                 StatusMessage = result.Message;
-                await RefreshAsync();
             }
-            catch (Exception ex)
+            else
             {
-                ErrorMessage = $"Reminder processing failed: {ex.Message}";
+                ErrorMessage = result.FailureReason ?? result.Message;
             }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
+        }, "The scheduler run failed.");
 
         [RelayCommand]
-        private async Task ClearFiltersAsync()
+        private Task RefreshSchedulerStatusAsync() => RunAsync(async () =>
         {
-            SearchText = string.Empty;
-            SelectedMemberType = "All";
-            MinimumDaysOverdue = string.Empty;
-            MaximumDaysOverdue = string.Empty;
-            MinimumFine = string.Empty;
-            MaximumFine = string.Empty;
-            SelectedNotificationStatus = "All";
-            SelectedDepartment = "All";
-            StartDateFilter = null;
-            EndDateFilter = null;
-            ExcludeReturned = true;
-            ExcludeResolved = true;
-            ApplyFilters();
-            await _logService.LogActivityAsync(
-                "Overdue Filters Cleared",
-                "Overdue reminder filters were reset.",
-                CurrentUserId);
-        }
+            await LoadStatusAsync();
+            StatusMessage = "The scheduler status is up to date.";
+        }, "The scheduler status could not be read.");
 
-        [RelayCommand]
-        private async Task RetryFailedCommandAsync()
-        {
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
-            {
-                var result = await _notificationService.SendPendingEmailNotificationsAsync(CurrentUserId);
-                StatusMessage = $"Retry finished: {result.ProcessedCount} attempted, {result.SentCount} successful, {result.FailedCount} failed.";
-                await RefreshAsync();
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Retry failed: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
-
-        [RelayCommand]
-        private async Task ValidateEmailSettingsAsync()
-        {
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
-            {
-                var result = await _notificationService.ValidateEmailSettingsAsync();
-                StatusMessage = result.IsValid ? "Email settings are valid." : $"Email settings invalid: {result.Message}";
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Validation failed: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
-
-        [RelayCommand]
-        private void OpenNotificationCenter()
-        {
-            _navigationService.NavigateTo("Notifications");
-        }
-
-        [RelayCommand]
-        private void OpenMemberProfile()
-        {
-            if (SelectedItem == null)
-            {
-                ErrorMessage = "Select an overdue item first.";
-                return;
-            }
-
-            _recordDetailsService.OpenMemberProfile(SelectedItem.MemberId, SelectedItem.MemberType);
-        }
-
-        [RelayCommand]
-        private async Task OpenBookDetailsAsync()
-        {
-            if (SelectedItem == null)
-            {
-                ErrorMessage = "Select an overdue item first.";
-                return;
-            }
-
-            try
-            {
-                await _recordDetailsService.OpenBookDetailsAsync(SelectedItem.BookMasterId);
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Unable to open book details: {ex.Message}";
-            }
-        }
-
-        private async Task ProcessAllAsync(
-            string actionLabel,
-            bool scheduledRun)
-        {
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
-            {
-                var result = scheduledRun
-                    ? await _schedulerService.RunAsync(CurrentUserId)
-                    : await _schedulerService.RunManualOverdueCheckAsync(CurrentUserId);
-                var pendingEmails = await _notificationService.GetPendingEmailNotificationsAsync();
-                await RefreshAsync();
-                StatusMessage =
-                    $"{actionLabel}: {result.Message} " +
-                    $"{pendingEmails.Count} email record(s) are pending manual delivery in Notifications.";
-                if (!result.Succeeded && !result.WasSkipped)
-                {
-                    ErrorMessage = result.FailureReason ?? result.Message;
-                }
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"{actionLabel} failed: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
-
-        private async Task LoadSchedulerStatusAsync()
+        private async Task LoadStatusAsync()
         {
             var status = await _schedulerService.GetStatusAsync();
-            SchedulerEnabled = status.Enabled;
-            SchedulerRunOnStartup = status.RunOnStartup;
-            SchedulerIntervalMinutes = status.IntervalMinutes;
-            SchedulerSendPendingEmails = status.SendPendingEmails;
-            SchedulerLastRunAt = status.LastRunAt?.ToLocalTime();
-            SchedulerLastSuccessAt = status.LastSuccessAt?.ToLocalTime();
-            SchedulerLastFailureAt = status.LastFailureAt?.ToLocalTime();
-            SchedulerLastMessage = status.LastMessage;
-            SchedulerIsRunning = status.IsRunning;
+            IsSchedulerEnabled = status.Enabled;
+            SchedulerState = status.IsRunning ? "Running" : status.Enabled ? "Active" : "Turned off";
+            LastRun = Format(status.LastRunAt?.ToLocalTime()) ?? "Never";
+            NextRun = !status.Enabled
+                ? "Turned off in Settings"
+                : Format(status.LastRunAt?.ToLocalTime().AddMinutes(status.IntervalMinutes)) ?? "Within one interval";
+            LastResult = string.IsNullOrWhiteSpace(status.LastMessage) ? "The scheduler has not run yet." : status.LastMessage;
+
+            var emails = (await _notificationService.GetNotificationsAsync()).Where(item => item.Channel == "Email").ToList();
+            PendingEmails = emails.Count(item => item.Status == NotificationStatus.Pending);
+            FailedEmails = emails.Count(item => item.Status == NotificationStatus.Failed);
+            var email = await _emailDiagnostics.GetStatusAsync();
+            IsEmailReady = email.IsReady;
+            EmailState = email.State;
+        }
+
+        private static string? Format(DateTime? value) => value?.ToString("dd-MMM-yyyy hh:mm tt");
+
+        // ==========================================
+        // EMAIL
+        // ==========================================
+        private bool HasSelection() => SelectedItem != null;
+
+        [RelayCommand(CanExecute = nameof(HasSelection))]
+        private Task SendSelectedAsync() => RunAsync(async () =>
+        {
+            var item = SelectedItem!;
+            var created = await _overdueService.CreateReminderForIssueAsync(item.IssueRecordId, CurrentUserId);
+            var email = (await _notificationService.GetNotificationsAsync()).FirstOrDefault(record =>
+                record.IssueRecordId == item.IssueRecordId &&
+                record.NotificationType == NotificationType.OverdueReminder &&
+                record.Channel == "Email");
+            if (email == null || email.Status == NotificationStatus.Sent)
+            {
+                await LoadAsync();
+                ErrorMessage = email == null
+                    ? created.Message
+                    : $"{item.MemberName} already received a reminder on {email.SentAt?.ToLocalTime():dd-MMM-yyyy}. {item.ReasonIfCannotSend}";
+                return;
+            }
+
+            var delivery = await _notificationService.RetryNotificationRecordAsync(email.Id, CurrentUserId);
+            await LoadAsync();
+            if (delivery.Succeeded)
+            {
+                StatusMessage = $"The mail server accepted the reminder for {item.MemberName}.";
+            }
+            else
+            {
+                ErrorMessage = $"The reminder for {item.MemberName} was not sent. {delivery.Message}";
+            }
+        }, "The reminder was not sent.");
+
+        [RelayCommand]
+        private Task SendAllPendingAsync() =>
+            RunBatchAsync(() => _notificationService.SendPendingEmailNotificationsAsync(CurrentUserId));
+
+        [RelayCommand]
+        private Task RetryFailedAsync() =>
+            RunBatchAsync(() => _notificationService.RetryFailedEmailNotificationsAsync(CurrentUserId));
+
+        private Task RunBatchAsync(Func<Task<NotificationBatchDeliveryResult>> send) => RunAsync(async () =>
+        {
+            var result = await send();
+            await LoadAsync();
+            if (result.FailedCount > 0)
+            {
+                ErrorMessage = result.Message;
+            }
+            else
+            {
+                StatusMessage = result.Message;
+            }
+        }, "The emails were not sent.");
+
+        [RelayCommand]
+        private Task ValidateEmailSettingsAsync() => RunAsync(async () =>
+        {
+            var result = await _emailDiagnostics.ValidateConfigurationAsync();
+            if (result.IsValid)
+            {
+                StatusMessage = "The email settings are complete. Use Send Test Email in Settings to prove delivery.";
+            }
+            else
+            {
+                ErrorMessage = result.Message;
+            }
+        }, "The email settings could not be checked.");
+
+        [RelayCommand]
+        private void OpenNotificationCenter() => _navigationService.NavigateTo(ViewNames.Notifications);
+
+        // ==========================================
+        // LIST
+        // ==========================================
+        [RelayCommand]
+        public Task RefreshAsync() => RunAsync(LoadAsync, LoadFailure);
+
+        private async Task LoadAsync()
+        {
+            var selectedId = SelectedItem?.IssueRecordId;
+
+            // Late returns pile up over the years, so they are read only when someone asks for them.
+            var includeReturned = ShowReturned;
+            _allItems = await Task.Run(() => includeReturned
+                ? _overdueService.GetOverdueItemsAsync()
+                : _overdueService.GetOpenOverdueItemsAsync());
+            var department = SelectedDepartment;
+            Departments.Clear();
+            foreach (var name in _allItems.Select(item => item.Department).Where(name => name.Length > 0).Distinct().Order().Prepend(MemberOptions.Any))
+            {
+                Departments.Add(name);
+            }
+
+            SelectedDepartment = Departments.Contains(department) ? department : MemberOptions.Any;
+            ApplyFilters();
+            SelectedItem = OverdueItems.Items.FirstOrDefault(item => item.IssueRecordId == selectedId);
+            await LoadStatusAsync();
         }
 
         private void ApplyFilters()
         {
-            IEnumerable<OverdueItem> query = _allItems;
-            var search = SearchText.Trim();
-            if (!string.IsNullOrWhiteSpace(search))
+            if (!TryRead(MinimumDays, out var days) || !TryRead(MinimumFine, out var fine))
             {
-                query = query.Where(item =>
-                    item.AccessionNumber.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    item.BookTitle.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    item.MemberName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    item.MemberCode.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    item.MemberEmail.Contains(search, StringComparison.OrdinalIgnoreCase));
+                FilterMessage = "Enter numbers only.";
+                return;
             }
 
-            if (SelectedMemberType != "All")
-            {
-                query = query.Where(item => item.MemberType.ToString() == SelectedMemberType);
-            }
-
-            if (SelectedDepartment != "All")
-            {
-                query = query.Where(item => item.Department.Equals(SelectedDepartment, StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (StartDateFilter.HasValue)
-            {
-                query = query.Where(item => item.ExpectedReturnDate.Date >= StartDateFilter.Value.Date);
-            }
-
-            if (EndDateFilter.HasValue)
-            {
-                query = query.Where(item => item.ExpectedReturnDate.Date <= EndDateFilter.Value.Date);
-            }
-
-            if (ExcludeReturned)
-            {
-                query = query.Where(item => !item.IsReturned);
-            }
-
-            if (ExcludeResolved)
-            {
-                query = query.Where(item => item.ResolvedStatus != "Resolved");
-            }
-
-            if (int.TryParse(MinimumDaysOverdue, out var minimumDays))
-            {
-                query = query.Where(item => item.DaysOverdue >= minimumDays);
-            }
-
-            if (int.TryParse(MaximumDaysOverdue, out var maximumDays))
-            {
-                query = query.Where(item => item.DaysOverdue <= maximumDays);
-            }
-
-            if (decimal.TryParse(MinimumFine, out var minimumFine))
-            {
-                query = query.Where(item => item.CurrentFineAmount >= minimumFine);
-            }
-
-            if (decimal.TryParse(MaximumFine, out var maximumFine))
-            {
-                query = query.Where(item => item.CurrentFineAmount <= maximumFine);
-            }
-
-            if (SelectedNotificationStatus == "None")
-            {
-                query = query.Where(item => item.NotificationStatus == null);
-            }
-            else if (SelectedNotificationStatus != "All")
-            {
-                query = query.Where(item => item.NotificationStatus?.ToString() == SelectedNotificationStatus);
-            }
-
-            OverdueItems = new ObservableCollection<OverdueItem>(query);
+            FilterMessage = string.Empty;
+            var term = SearchText.Trim();
+            var items = _allItems.Where(item =>
+                (ShowReturned || !item.IsReturned) &&
+                (SelectedCategory == MemberOptions.Any || MemberCategory.For(item.MemberType).Name == SelectedCategory) &&
+                (SelectedDepartment is null or MemberOptions.Any || item.Department == SelectedDepartment) &&
+                (SelectedReminder == MemberOptions.Any || item.ReminderText == SelectedReminder) &&
+                item.DaysOverdue >= days &&
+                item.CurrentFineAmount >= fine &&
+                (DueFrom == null || item.ExpectedReturnDate.ToLocalTime().Date >= DueFrom.Value.Date) &&
+                (DueTo == null || item.ExpectedReturnDate.ToLocalTime().Date <= DueTo.Value.Date) &&
+                (term.Length == 0 ||
+                 new[] { item.IssueNumber, item.AccessionNumber, item.BookTitle, item.MemberName, item.MemberCode, item.MemberEmail }
+                     .Any(text => text.Contains(term, StringComparison.OrdinalIgnoreCase)))).ToList();
+            OverdueItems.Load(items);
+            TotalFine = $"Rs. {items.Sum(item => item.CurrentFineAmount):N0}";
         }
+
+        private static bool TryRead(string text, out decimal value)
+        {
+            value = 0;
+            return string.IsNullOrWhiteSpace(text) ||
+                   (decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value) && value >= 0);
+        }
+
+        [RelayCommand]
+        private void ClearFilters()
+        {
+            SearchText = MinimumDays = MinimumFine = string.Empty;
+            SelectedCategory = SelectedDepartment = SelectedReminder = MemberOptions.Any;
+            DueFrom = DueTo = null;
+            ShowReturned = false;
+        }
+
+        [RelayCommand(CanExecute = nameof(HasSelection))]
+        private void OpenProfile() =>
+            _recordDetailsService.OpenMemberProfile(SelectedItem!.MemberId, SelectedItem.MemberType);
+
+        [RelayCommand(CanExecute = nameof(HasSelection))]
+        private Task OpenMaterialAsync() => _recordDetailsService.OpenBookDetailsAsync(SelectedItem!.BookMasterId);
 
         private int? CurrentUserId => _authenticationService.CurrentUser?.Id;
     }

@@ -124,6 +124,9 @@ namespace KicsitLibrary.Data
 
             try
             {
+                // An existing database is copied before its structure is touched.
+                await SqliteSchemaSynchronizer.BackupBeforeUpgradeAsync(context, connection);
+
                 await AddMissingColumnsAsync(connection, "BookMasters", BookMasterColumns);
                 await AddMissingColumnsAsync(connection, "Categories", CategoryColumns);
                 await AddMissingColumnsAsync(connection, "BookCopies", BookCopyColumns);
@@ -348,6 +351,10 @@ namespace KicsitLibrary.Data
                     "CREATE INDEX IF NOT EXISTS \"IX_DocumentUploads_RelatedEntityType_RelatedEntityId\" ON \"DocumentUploads\" (\"RelatedEntityType\", \"RelatedEntityId\");");
                 await context.Database.ExecuteSqlRawAsync(
                     "CREATE INDEX IF NOT EXISTS \"IX_DocumentUploads_FileSha256\" ON \"DocumentUploads\" (\"FileSha256\");");
+
+                // The EF model is the source of truth for everything the historical steps above do not cover.
+                await SqliteSchemaSynchronizer.SynchronizeAsync(context, connection);
+                await ApplyDataCorrectionsAsync(connection);
             }
             finally
             {
@@ -355,6 +362,46 @@ namespace KicsitLibrary.Data
                 {
                     await connection.CloseAsync();
                 }
+            }
+        }
+
+        /// <summary>
+        /// Small, repeatable corrections for values written by earlier builds. No record is removed.
+        /// </summary>
+        private static async Task ApplyDataCorrectionsAsync(System.Data.Common.DbConnection connection)
+        {
+            string[] statements =
+            [
+                // Material types were stored as numbers by earlier builds.
+                """
+                UPDATE "BookMasters" SET "MaterialType" = CASE CAST("MaterialType" AS TEXT)
+                    WHEN '0' THEN 'Book' WHEN '1' THEN 'Journal' WHEN '2' THEN 'Magazine' WHEN '3' THEN 'Newspaper' END
+                WHERE CAST("MaterialType" AS TEXT) IN ('0', '1', '2', '3');
+                """,
+                // Earlier account requests kept the member number in a legacy column.
+                """
+                UPDATE "Users" SET "MemberNumber" = CAST("LinkedFacultyStaffId" AS TEXT)
+                WHERE "MemberNumber" IS NULL AND "LinkedFacultyStaffId" IS NOT NULL
+                  AND CAST("LinkedFacultyStaffId" AS TEXT) <> '';
+                """,
+                // Earlier builds marked a fine as partly paid even when nothing had been paid.
+                """
+                UPDATE "Fines" SET "PaymentStatus" = 'Unpaid'
+                WHERE "PaymentStatus" = 'Partial' AND CAST("PaidAmount" AS REAL) = 0 AND CAST("WaivedAmount" AS REAL) = 0;
+                """,
+                // Earlier builds stored one time codes inside notification text. They must not remain readable.
+                """
+                UPDATE "NotificationRecords" SET "Message" = 'The one time code was removed for security.'
+                WHERE ("Subject" = 'Password Reset Request' AND "Message" LIKE 'Your password reset code is:%')
+                   OR ("NotificationType" = 'TwoFactorOtp' AND "Message" LIKE '%verification code is:%');
+                """
+            ];
+
+            foreach (var statement in statements)
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = statement;
+                await command.ExecuteNonQueryAsync();
             }
         }
 

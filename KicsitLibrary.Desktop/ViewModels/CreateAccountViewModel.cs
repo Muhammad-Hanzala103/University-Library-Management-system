@@ -1,137 +1,122 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using KicsitLibrary.Core.Entities;
-using KicsitLibrary.Core.Enums;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
-using KicsitLibrary.Data;
-using KicsitLibrary.Services.Authentication;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
+using KicsitLibrary.Core.Models;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
-    public partial class CreateAccountViewModel : ObservableObject
+    public partial class CreateAccountViewModel : ObservableObject, IDialogViewModel
     {
-        private readonly IServiceScopeFactory _scopeFactory;
-        private readonly IPasswordHasher _passwordHasher;
+        private readonly IAccountService _accountService;
 
-        public CreateAccountViewModel(IServiceScopeFactory scopeFactory, IPasswordHasher passwordHasher)
+        public event Action<bool>? CloseRequested;
+
+        public IReadOnlyList<string> Roles => RoleNames.Requestable;
+        public IReadOnlyList<string> Programs => LibraryValidator.Programs;
+        public IReadOnlyList<string> Departments => LibraryValidator.Departments;
+
+        [ObservableProperty] private string _fullName = string.Empty;
+        [ObservableProperty] private string _username = string.Empty;
+        [ObservableProperty] private string _email = string.Empty;
+        [ObservableProperty] private string _phoneNumber = string.Empty;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(IsStudent))]
+        [NotifyPropertyChangedFor(nameof(NeedsMemberNumber))]
+        [NotifyPropertyChangedFor(nameof(NeedsDepartment))]
+        [NotifyPropertyChangedFor(nameof(MemberNumberLabel))]
+        [NotifyPropertyChangedFor(nameof(MemberNumberHint))]
+        [NotifyPropertyChangedFor(nameof(CnicLabel))]
+        private string _selectedRole = RoleNames.Student;
+
+        [ObservableProperty] private string _memberNumber = string.Empty;
+        [ObservableProperty] private string? _selectedProgram;
+        [ObservableProperty] private string? _selectedDepartment;
+        [ObservableProperty] private string _cnic = string.Empty;
+        [ObservableProperty] private string _remarks = string.Empty;
+        [ObservableProperty] private string _password = string.Empty;
+        [ObservableProperty] private string _confirmPassword = string.Empty;
+        [ObservableProperty] private string _errorMessage = string.Empty;
+        [ObservableProperty] private string _successMessage = string.Empty;
+        [ObservableProperty] private bool _isBusy;
+
+        public bool IsStudent => RoleNames.IsStudent(SelectedRole);
+        public bool NeedsMemberNumber => IsStudent || RoleNames.IsEmployee(SelectedRole);
+        public bool NeedsDepartment => NeedsMemberNumber;
+        public string MemberNumberLabel => IsStudent ? "Registration number" : "Personnel number";
+        public string MemberNumberHint => IsStudent ? "Digits only" : "As printed on your staff card";
+        public string CnicLabel => SelectedRole is RoleNames.Visitor or RoleNames.Auditor ? "CNIC (required)" : "CNIC (optional)";
+
+        public CreateAccountViewModel(IAccountService accountService)
         {
-            _scopeFactory = scopeFactory;
-            _passwordHasher = passwordHasher;
-            Roles = new List<string> { "Student", "Faculty", "Staff", "Visitor Account Request", "Admin Request", "Librarian", "Assistant Librarian" };
+            _accountService = accountService ?? throw new ArgumentNullException(nameof(accountService));
         }
 
-        [ObservableProperty]
-        private string fullName = string.Empty;
+        partial void OnCnicChanged(string value)
+        {
+            var formatted = LibraryValidator.FormatCnic(value);
+            if (formatted != value)
+            {
+                Cnic = formatted;
+            }
+        }
 
-        [ObservableProperty]
-        private string username = string.Empty;
+        partial void OnMemberNumberChanged(string value)
+        {
+            if (IsStudent && LibraryValidator.DigitsOnly(value) is var digits && digits != value)
+            {
+                MemberNumber = digits;
+            }
+        }
 
-        [ObservableProperty]
-        private string email = string.Empty;
-
-        [ObservableProperty]
-        private string phoneNumber = string.Empty;
-
-        [ObservableProperty]
-        private string selectedRole = "Student";
-
-        [ObservableProperty]
-        private string linkedId = string.Empty;
-
-        [ObservableProperty]
-        private string programOrDepartment = string.Empty;
-
-        [ObservableProperty]
-        private string remarks = string.Empty;
-
-        [ObservableProperty]
-        private string errorMessage = string.Empty;
-
-        [ObservableProperty]
-        private string successMessage = string.Empty;
-
-        [ObservableProperty]
-        private bool isBusy;
-
-        public List<string> Roles { get; }
-
-        public Action? RequestCompleted { get; set; }
-
-        public async Task<bool> SubmitRequestAsync(string password, string confirmPassword)
+        [RelayCommand]
+        private async Task SubmitAsync()
         {
             ErrorMessage = string.Empty;
-            SuccessMessage = string.Empty;
-
-            if (string.IsNullOrWhiteSpace(FullName) || string.IsNullOrWhiteSpace(Username) || string.IsNullOrWhiteSpace(password))
-            {
-                ErrorMessage = "Full Name, Username, and Password are required.";
-                return false;
-            }
-
-            if (password != confirmPassword)
-            {
-                ErrorMessage = "Passwords do not match.";
-                return false;
-            }
-
             IsBusy = true;
-
             try
             {
-                using (var scope = _scopeFactory.CreateScope())
+                var result = await _accountService.RegisterAsync(new AccountRegistrationRequest
                 {
-                    var context = scope.ServiceProvider.GetRequiredService<KicsitLibraryDbContext>();
-
-                    var existingUser = await context.Users.FirstOrDefaultAsync(u => u.Username == Username || (u.Email == Email && !string.IsNullOrWhiteSpace(Email)));
-                    if (existingUser != null)
-                    {
-                        ErrorMessage = "Username or Email already exists.";
-                        IsBusy = false;
-                        return false;
-                    }
-
-                    var newUser = new User
-                    {
-                        FullName = FullName,
-                        Username = Username,
-                        Email = Email,
-                        PasswordHash = _passwordHasher.HashPassword(password),
-                        CreatedAt = DateTime.UtcNow,
-                        IsActive = false,
-                        IsDeleted = false
-                    };
-
-                    // For the dynamic schema we need to use the context cautiously, we assign some generic properties if available
-                    var entry = context.Users.Add(newUser);
-                    await context.SaveChangesAsync();
-                    
-                    // We can patch extra fields using raw SQL since they might not be in the model
-                    var status = "PendingApproval";
-                    var role = SelectedRole;
-                    await context.Database.ExecuteSqlRawAsync(
-                        "UPDATE Users SET AccountStatus = {0}, Role = {1}, LinkedFacultyStaffId = {2}, PhoneNumber = {3} WHERE Id = {4}", 
-                        status, role, LinkedId, PhoneNumber, newUser.Id);
+                    FullName = FullName,
+                    Username = Username,
+                    Email = Email,
+                    PhoneNumber = PhoneNumber,
+                    RequestedRole = SelectedRole,
+                    MemberNumber = NeedsMemberNumber ? MemberNumber : string.Empty,
+                    Program = IsStudent ? SelectedProgram ?? string.Empty : string.Empty,
+                    Department = NeedsDepartment ? SelectedDepartment ?? string.Empty : string.Empty,
+                    Cnic = Cnic,
+                    Remarks = Remarks,
+                    Password = Password,
+                    ConfirmPassword = ConfirmPassword
+                });
+                if (result.Succeeded)
+                {
+                    Password = ConfirmPassword = string.Empty;
+                    SuccessMessage = result.Message;
+                    CloseRequested?.Invoke(true);
                 }
-
-                SuccessMessage = "Account request submitted. Contact administrator for approval.";
-                IsBusy = false;
-                
-                await Task.Delay(2000);
-                RequestCompleted?.Invoke();
-                return true;
+                else
+                {
+                    ErrorMessage = result.Message;
+                }
             }
             catch (Exception ex)
             {
-                ErrorMessage = "Failed to submit request: " + ex.Message;
+                ErrorMessage = $"The request could not be saved. {ex.Message}";
+            }
+            finally
+            {
                 IsBusy = false;
-                return false;
             }
         }
+
+        [RelayCommand]
+        private void Cancel() => CloseRequested?.Invoke(false);
     }
 }

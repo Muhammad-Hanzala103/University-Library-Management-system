@@ -31,16 +31,25 @@ namespace KicsitLibrary.Services.Notifications
             _logService = logService ?? throw new ArgumentNullException(nameof(logService));
         }
 
-        public async Task<IReadOnlyList<OverdueItem>> GetOverdueItemsAsync(
+        public Task<IReadOnlyList<OverdueItem>> GetOverdueItemsAsync(
             DateTime? localDate = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            LoadItemsAsync(_context.IssueRecords, localDate, cancellationToken);
+
+        public Task<IReadOnlyList<OverdueItem>> GetOpenOverdueItemsAsync(CancellationToken cancellationToken = default) =>
+            LoadItemsAsync(_context.IssueRecords.Where(ir => ir.ReceiveRecord == null), null, cancellationToken);
+
+        private async Task<IReadOnlyList<OverdueItem>> LoadItemsAsync(
+            IQueryable<IssueRecord> records,
+            DateTime? localDate,
+            CancellationToken cancellationToken)
         {
             var localToday = (localDate ?? DateTime.Now).Date;
             var overdueCutoffUtc = TimeZoneInfo.ConvertTimeToUtc(
                 DateTime.SpecifyKind(localToday, DateTimeKind.Unspecified),
                 TimeZoneInfo.Local);
 
-            var issues = await _context.IssueRecords
+            var issues = await records
                 .AsNoTracking()
                 .Include(ir => ir.ReceiveRecord)
                 .Include(ir => ir.Fine)
@@ -162,9 +171,8 @@ namespace KicsitLibrary.Services.Notifications
 
             try
             {
-                var items = await GetOverdueItemsAsync(
-                    cancellationToken: cancellationToken);
-                foreach (var item in items)
+                // Late returns are not included. Only material that is still out needs a reminder.
+                foreach (var item in await GetOpenOverdueItemsAsync(cancellationToken))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     result.Add(await CreateReminderForItemAsync(
@@ -206,8 +214,11 @@ namespace KicsitLibrary.Services.Notifications
             int issueRecordId,
             int? userId = null)
         {
-            var item = (await GetOverdueItemsAsync())
-                .FirstOrDefault(overdue => overdue.IssueRecordId == issueRecordId);
+            var item = (await LoadItemsAsync(
+                    _context.IssueRecords.Where(ir => ir.Id == issueRecordId && ir.ReceiveRecord == null),
+                    null,
+                    CancellationToken.None))
+                .FirstOrDefault();
             if (item == null)
             {
                 return new OverdueProcessingResult

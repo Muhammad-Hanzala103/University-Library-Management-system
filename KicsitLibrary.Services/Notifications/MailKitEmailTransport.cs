@@ -11,6 +11,8 @@ namespace KicsitLibrary.Services.Notifications
 {
     public class MailKitEmailTransport : IEmailTransport
     {
+        private const int TimeoutMilliseconds = 20_000;
+
         public async Task<EmailSendResult> SendAsync(
             EmailMessage message,
             EmailTransportOptions options,
@@ -36,7 +38,7 @@ namespace KicsitLibrary.Services.Notifications
                 }
                 mimeMessage.Body = bodyBuilder.ToMessageBody();
 
-                using var client = new SmtpClient();
+                using var client = new SmtpClient { Timeout = TimeoutMilliseconds };
                 var socketOptions = options.UseSsl
                     ? options.Port == 465
                         ? SecureSocketOptions.SslOnConnect
@@ -62,18 +64,30 @@ namespace KicsitLibrary.Services.Notifications
                     SentAt = DateTime.UtcNow
                 };
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
+            catch (AuthenticationException)
+            {
+                return Failed(
+                    "The mail server rejected the user name or password. Gmail accounts need an app password.");
+            }
+            catch (SslHandshakeException)
+            {
+                return Failed("A secure connection could not be established. Check the port and the SSL setting.");
+            }
+            catch (Exception ex) when (ex is System.Net.Sockets.SocketException or TimeoutException)
+            {
+                return Failed("The mail server could not be reached. Check the host, the port and the internet connection.");
+            }
             catch (Exception ex)
             {
-                return new EmailSendResult
-                {
-                    Succeeded = false,
-                    FailureReason = ex.Message
-                };
+                return Failed(ex.Message);
             }
         }
+
+        private static EmailSendResult Failed(string reason) =>
+            new() { Succeeded = false, FailureReason = reason };
     }
 }

@@ -16,12 +16,15 @@ public sealed class ReservationService : IReservationService
     private readonly IAuthenticationService _authenticationService;
     private readonly ICirculationService _circulationService;
     private readonly INotificationService _notificationService;
+    private readonly IPermissionService? _permissionService;
+    private readonly ReservationQueueProcessor _queueProcessor;
 
     public ReservationService(
         KicsitLibraryDbContext context,
         IAuthenticationService authenticationService,
         ICirculationService circulationService,
-        INotificationService notificationService)
+        INotificationService notificationService,
+        IPermissionService? permissionService = null)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _authenticationService = authenticationService ??
@@ -30,6 +33,8 @@ public sealed class ReservationService : IReservationService
             throw new ArgumentNullException(nameof(circulationService));
         _notificationService = notificationService ??
             throw new ArgumentNullException(nameof(notificationService));
+        _permissionService = permissionService;
+        _queueProcessor = new ReservationQueueProcessor(context, notificationService);
     }
 
     public async Task<ReservationEligibilityResult> CheckReservationEligibilityAsync(
@@ -119,7 +124,7 @@ public sealed class ReservationService : IReservationService
         string? remarks = null,
         CancellationToken cancellationToken = default)
     {
-        var user = RequireCurrentUser();
+        var user = await RequireManagerAsync();
         var eligibility = await CheckReservationEligibilityAsync(
             bookMasterId,
             memberId,
@@ -128,7 +133,7 @@ public sealed class ReservationService : IReservationService
         if (!eligibility.IsEligible)
             return Failure(eligibility.Message);
 
-        var expiryDays = await GetExpiryDaysAsync(cancellationToken);
+        var waitingDays = await _queueProcessor.GetWaitingDaysAsync(cancellationToken);
         var now = DateTime.UtcNow;
         var reservation = new Reservation
         {
@@ -138,7 +143,7 @@ public sealed class ReservationService : IReservationService
             StudentId = memberType == MemberType.Student ? memberId : null,
             FacultyStaffId = memberType == MemberType.FacultyStaff ? memberId : null,
             ReservationDate = now,
-            ExpiryDate = now.AddDays(expiryDays),
+            ExpiryDate = now.AddDays(waitingDays),
             Status = ReservationStatus.Pending,
             Remarks = Clean(remarks)
         };
@@ -206,115 +211,81 @@ public sealed class ReservationService : IReservationService
         DateTime? asOfUtc = null,
         CancellationToken cancellationToken = default)
     {
-        var user = RequireCurrentUser();
+        // Also called by the background worker, which has no signed in user.
         var cutoff = EnsureUtc(asOfUtc ?? DateTime.UtcNow);
-        var expired = await _context.Reservations
-            .Where(reservation =>
-                ActiveStatuses.Contains(reservation.Status) &&
-                reservation.ExpiryDate < cutoff)
-            .ToListAsync(cancellationToken);
-        if (expired.Count == 0)
-            return 0;
-
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-        try
-        {
-            foreach (var reservation in expired)
-            {
-                reservation.Status = ReservationStatus.Expired;
-                reservation.Remarks = AppendReason(reservation.Remarks, "Expired automatically after the configured hold period.");
-                AddLog(
-                    "Reservation Expired",
-                    $"Reservation {reservation.ReservationNumber} expired automatically.",
-                    user.Id);
-            }
+        var count = await _queueProcessor.ExpireAsync(
+            cutoff,
+            _authenticationService.CurrentUser?.Id,
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return count;
+    }
 
-            await _context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return expired.Count;
-        }
-        catch
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            throw;
-        }
+    public async Task<int> ProcessQueuesAsync(CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        var count = await _queueProcessor.ProcessAsync(
+            null,
+            _authenticationService.CurrentUser?.Id,
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return count;
     }
 
     public async Task<ReservationAvailabilityResult> MarkReservationAvailableAsync(
         int bookMasterId,
         CancellationToken cancellationToken = default)
     {
-        var user = RequireCurrentUser();
-        var availableCopies = await _context.BookCopies
-            .CountAsync(
-                copy =>
-                    copy.BookMasterId == bookMasterId &&
-                    copy.AvailabilityStatus == BookStatus.Available,
-                cancellationToken);
-        if (availableCopies == 0)
+        var user = await RequireManagerAsync();
+        var freeCopies = await _context.BookCopies
+            .Where(copy =>
+                copy.BookMasterId == bookMasterId &&
+                copy.AvailabilityStatus == BookStatus.Available)
+            .OrderBy(copy => copy.CopyNumber)
+            .ThenBy(copy => copy.Id)
+            .ToListAsync(cancellationToken);
+        if (freeCopies.Count == 0)
         {
-            return AvailabilityFailure(bookMasterId, "No available copy exists for this title.");
-        }
-
-        var reservation = await _context.Reservations
-            .Include(item => item.BookMaster)
-            .Include(item => item.Student)
-            .Include(item => item.FacultyStaff)
-            .Where(item =>
-                item.BookMasterId == bookMasterId &&
-                ActiveStatuses.Contains(item.Status))
-            .OrderBy(item => item.ReservationDate)
-            .ThenBy(item => item.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (reservation == null)
-        {
-            return AvailabilityFailure(bookMasterId, "No active reservation exists for this title.");
-        }
-        if (reservation.Status == ReservationStatus.Available)
-        {
-            return new ReservationAvailabilityResult
-            {
-                Succeeded = true,
-                Message = "The first reservation is already marked available.",
-                Reservation = reservation,
-                BookMasterId = bookMasterId,
-                AvailableCopyCount = availableCopies,
-                QueuePosition = 1,
-                CompletedAt = DateTime.UtcNow
-            };
+            var ready = await _context.Reservations
+                .Include(item => item.BookMaster)
+                .Where(item =>
+                    item.BookMasterId == bookMasterId &&
+                    item.Status == ReservationStatus.Available)
+                .OrderBy(item => item.ReservationDate)
+                .ThenBy(item => item.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+            return ready == null
+                ? AvailabilityFailure(bookMasterId, "No available copy exists for this title.")
+                : new ReservationAvailabilityResult
+                {
+                    Succeeded = true,
+                    Message = $"Reservation {ready.ReservationNumber} is already ready for pickup.",
+                    Reservation = ready,
+                    BookMasterId = bookMasterId,
+                    QueuePosition = 1,
+                    CompletedAt = DateTime.UtcNow
+                };
         }
 
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         try
         {
-            reservation.Status = ReservationStatus.Available;
-            reservation.ExpiryDate = DateTime.UtcNow.AddDays(
-                await GetExpiryDaysAsync(cancellationToken));
-            reservation.Remarks = AppendReason(
-                reservation.Remarks,
-                "A copy is available for collection.");
-            AddLog(
-                "Reservation Available",
-                $"Reservation {reservation.ReservationNumber} is available for collection.",
-                user.Id);
-            await _context.SaveChangesAsync(cancellationToken);
-            var notifications = await _notificationService
-                .CreateReservationAvailableNotificationsAsync(
-                    reservation,
-                    user.Id,
-                    cancellationToken);
+            var held = await _queueProcessor.HoldForNextMemberAsync(freeCopies[0], user.Id, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return new ReservationAvailabilityResult
-            {
-                Succeeded = true,
-                Message = "First queued reservation marked available.",
-                Reservation = reservation,
-                BookMasterId = bookMasterId,
-                AvailableCopyCount = availableCopies,
-                QueuePosition = 1,
-                NotificationRecordsCreated = notifications,
-                CompletedAt = DateTime.UtcNow
-            };
+            return held == null
+                ? AvailabilityFailure(bookMasterId, "No waiting reservation exists for this title.")
+                : new ReservationAvailabilityResult
+                {
+                    Succeeded = true,
+                    Message = $"Copy {freeCopies[0].AccessionNumber} is held for the first waiting member.",
+                    Reservation = held.Value.Reservation,
+                    BookMasterId = bookMasterId,
+                    AvailableCopyCount = freeCopies.Count,
+                    QueuePosition = 1,
+                    NotificationRecordsCreated = held.Value.NotificationsCreated,
+                    CompletedAt = DateTime.UtcNow
+                };
         }
         catch (Exception ex)
         {
@@ -323,12 +294,43 @@ public sealed class ReservationService : IReservationService
         }
     }
 
+    public async Task<ReservationActionResult> NotifyMemberAsync(
+        int reservationId,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await RequireManagerAsync();
+        var reservation = await _context.Reservations
+            .Include(item => item.BookMaster)
+            .Include(item => item.Student)
+            .Include(item => item.FacultyStaff)
+            .FirstOrDefaultAsync(item => item.Id == reservationId, cancellationToken);
+        if (reservation == null)
+            return Failure("Reservation was not found.");
+        if (reservation.Status != ReservationStatus.Available)
+            return Failure("Only a reservation that is ready for pickup can be notified.");
+
+        await _notificationService.CreateReservationAvailableNotificationsAsync(reservation, user.Id, cancellationToken);
+        var key = $"reservation:{reservation.Id}:available:email";
+        var email = await _context.NotificationRecords
+            .AsNoTracking()
+            .FirstOrDefaultAsync(item => item.DeduplicationKey == key, cancellationToken);
+        if (email == null)
+            return Failure("Reservation emails are turned off in Settings.");
+        if (email.Status == NotificationStatus.Sent)
+            return Failure($"The member was already notified on {email.SentAt?.ToLocalTime():dd-MMM-yyyy hh:mm tt}.");
+
+        var delivery = await _notificationService.RetryNotificationRecordAsync(email.Id, user.Id);
+        return delivery.Succeeded
+            ? Success(reservation, "The mail server accepted the pickup email.")
+            : Failure($"The pickup email was not sent. {delivery.Message}");
+    }
+
     public async Task<ReservationFulfillmentResult> FulfillReservationAsync(
         int reservationId,
         string? accessionNumber = null,
         CancellationToken cancellationToken = default)
     {
-        var user = RequireCurrentUser();
+        var user = await RequireManagerAsync();
         var reservation = await _context.Reservations
             .Include(item => item.BookMaster)
             .FirstOrDefaultAsync(item => item.Id == reservationId, cancellationToken);
@@ -337,31 +339,35 @@ public sealed class ReservationService : IReservationService
         if (!ActiveStatuses.Contains(reservation.Status))
             return FulfillmentFailure($"Reservation status {reservation.Status} cannot be fulfilled.");
 
-        var firstReservationId = await _context.Reservations
-            .Where(item =>
-                item.BookMasterId == reservation.BookMasterId &&
-                ActiveStatuses.Contains(item.Status))
-            .OrderBy(item => item.ReservationDate)
-            .ThenBy(item => item.Id)
-            .Select(item => item.Id)
-            .FirstAsync(cancellationToken);
-        if (firstReservationId != reservation.Id)
-            return FulfillmentFailure("Only the first member in the reservation queue can be fulfilled.");
-
-        var copy = string.IsNullOrWhiteSpace(accessionNumber)
-            ? await _context.BookCopies
+        var heldAccession = reservation.Status == ReservationStatus.Available
+            ? reservation.AccessionNumber
+            : null;
+        if (heldAccession == null)
+        {
+            // Members whose copy is already set aside no longer block the queue.
+            var firstReservationId = await _context.Reservations
                 .Where(item =>
                     item.BookMasterId == reservation.BookMasterId &&
-                    item.AvailabilityStatus == BookStatus.Available)
-                .OrderBy(item => item.CopyNumber)
+                    ActiveStatuses.Contains(item.Status) &&
+                    (item.Status == ReservationStatus.Pending || item.AccessionNumber == null))
+                .OrderBy(item => item.ReservationDate)
                 .ThenBy(item => item.Id)
-                .FirstOrDefaultAsync(cancellationToken)
-            : await _context.BookCopies.FirstOrDefaultAsync(
-                item =>
-                    item.BookMasterId == reservation.BookMasterId &&
-                    item.AccessionNumber == accessionNumber.Trim() &&
-                    item.AvailabilityStatus == BookStatus.Available,
-                cancellationToken);
+                .Select(item => item.Id)
+                .FirstAsync(cancellationToken);
+            if (firstReservationId != reservation.Id)
+                return FulfillmentFailure("Only the first member in the reservation queue can be fulfilled.");
+        }
+
+        var requested = Clean(accessionNumber) ?? heldAccession;
+        var copy = await _context.BookCopies
+            .Where(item =>
+                item.BookMasterId == reservation.BookMasterId &&
+                (requested == null || item.AccessionNumber == requested) &&
+                (item.AvailabilityStatus == BookStatus.Available ||
+                 (item.AvailabilityStatus == BookStatus.Reserved && item.AccessionNumber == heldAccession)))
+            .OrderBy(item => item.CopyNumber)
+            .ThenBy(item => item.Id)
+            .FirstOrDefaultAsync(cancellationToken);
         if (copy == null)
             return FulfillmentFailure("No available copy can be assigned to this reservation.");
 
@@ -426,16 +432,20 @@ public sealed class ReservationService : IReservationService
             query = query.Where(item => item.ReservationDate < toDate.Value.Date.AddDays(1).ToUniversalTime());
         if (!string.IsNullOrWhiteSpace(searchText))
         {
-            var search = searchText.Trim();
+            var search = searchText.Trim().ToLowerInvariant();
             query = query.Where(item =>
-                item.ReservationNumber.Contains(search) ||
-                item.BookMaster.Title.Contains(search) ||
+                item.ReservationNumber.ToLower().Contains(search) ||
+                item.BookMaster.Title.ToLower().Contains(search) ||
                 (item.Student != null &&
-                    (item.Student.Name.Contains(search) ||
-                     item.Student.RegistrationNumber.Contains(search))) ||
+                    (item.Student.Name.ToLower().Contains(search) ||
+                     item.Student.Email.ToLower().Contains(search) ||
+                     (item.Student.CNIC != null && item.Student.CNIC.ToLower().Contains(search)) ||
+                     item.Student.RegistrationNumber.ToLower().Contains(search))) ||
                 (item.FacultyStaff != null &&
-                    (item.FacultyStaff.Name.Contains(search) ||
-                     item.FacultyStaff.PersonnelNumber.Contains(search))));
+                    (item.FacultyStaff.Name.ToLower().Contains(search) ||
+                     item.FacultyStaff.Email.ToLower().Contains(search) ||
+                     (item.FacultyStaff.CNIC != null && item.FacultyStaff.CNIC.ToLower().Contains(search)) ||
+                     item.FacultyStaff.PersonnelNumber.ToLower().Contains(search))));
         }
 
         var reservations = await query
@@ -468,7 +478,7 @@ public sealed class ReservationService : IReservationService
     {
         if (string.IsNullOrWhiteSpace(reason))
             return Failure("A reason is required.");
-        var user = RequireCurrentUser();
+        var user = await RequireManagerAsync();
         var reservation = await _context.Reservations
             .FirstOrDefaultAsync(item => item.Id == reservationId, cancellationToken);
         if (reservation == null)
@@ -479,6 +489,7 @@ public sealed class ReservationService : IReservationService
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         try
         {
+            var freedCopy = await _queueProcessor.ReleaseHeldCopyAsync(reservation, cancellationToken);
             reservation.Status = status;
             reservation.Remarks = AppendReason(reservation.Remarks, reason.Trim());
             AddLog(
@@ -486,8 +497,15 @@ public sealed class ReservationService : IReservationService
                 $"Reservation {reservation.ReservationNumber}: {reason.Trim()}",
                 user.Id);
             await _context.SaveChangesAsync(cancellationToken);
+            var next = freedCopy == null
+                ? null
+                : await _queueProcessor.HoldForNextMemberAsync(freedCopy, user.Id, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return Success(reservation, $"Reservation marked {status}.");
+            return Success(
+                reservation,
+                next == null
+                    ? $"Reservation marked {status}."
+                    : $"Reservation marked {status}. The copy is now held for {next.Value.Reservation.ReservationNumber}.");
         }
         catch (Exception ex)
         {
@@ -538,15 +556,6 @@ public sealed class ReservationService : IReservationService
             : (faculty.ActiveStatus, faculty.ClearanceStatus == ClearanceStatus.Cleared);
     }
 
-    private async Task<int> GetExpiryDaysAsync(CancellationToken cancellationToken)
-    {
-        var value = await _context.SystemSettings.AsNoTracking()
-            .Where(setting => setting.Key == "ReservationExpiryDays")
-            .Select(setting => setting.Value)
-            .FirstOrDefaultAsync(cancellationToken);
-        return int.TryParse(value, out var days) && days > 0 ? days : 3;
-    }
-
     private async Task<IReadOnlyList<ReservationQueueItem>> MapWithQueuePositionsAsync(
         IReadOnlyCollection<Reservation> reservations,
         CancellationToken cancellationToken)
@@ -590,14 +599,20 @@ public sealed class ReservationService : IReservationService
                 : item.FacultyStaff?.Name ?? string.Empty,
             ReservationDate = item.ReservationDate.ToLocalTime(),
             ExpiryDate = item.ExpiryDate.ToLocalTime(),
+            AvailableAt = item.AvailableAt?.ToLocalTime(),
             Status = item.Status,
             AccessionNumber = item.AccessionNumber,
             Remarks = item.Remarks
         };
 
-    private User RequireCurrentUser() =>
-        _authenticationService.CurrentUser ??
-        throw new InvalidOperationException("An authenticated user is required for reservation actions.");
+    private async Task<User> RequireManagerAsync()
+    {
+        var user = _authenticationService.CurrentUser ??
+            throw new InvalidOperationException("An authenticated user is required for reservation actions.");
+        if (_permissionService != null)
+            await _permissionService.RequireAnyAsync(Permissions.ManageReservations);
+        return user;
+    }
 
     private void AddLog(string action, string detail, int userId) =>
         _context.ActivityLogs.Add(new ActivityLog

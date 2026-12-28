@@ -1,30 +1,48 @@
+using System;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Core.Models;
 
-namespace KicsitLibrary.Desktop.ViewModels;
-
-public partial class InventoryAdjustmentViewModel(IInventoryService service) : ObservableObject
+namespace KicsitLibrary.Desktop.ViewModels
 {
-    private int _itemId;
-    public event Action<bool>? CloseRequested;
-    [ObservableProperty] private string _itemName = "";
-    [ObservableProperty] private int _quantity;
-    [ObservableProperty] private int _availableQuantity;
-    [ObservableProperty] private int _damagedQuantity;
-    [ObservableProperty] private string _reason = "";
-    [ObservableProperty] private string _statusMessage = "";
-    public async Task LoadAsync(int id)
+    public partial class InventoryAdjustmentViewModel(IInventoryService service, InventoryItemListItem item)
+        : PageViewModel, IDialogViewModel
     {
-        _itemId = id; var item = await service.GetInventoryItemDetailsAsync(id);
-        ItemName = item.ItemName; Quantity = item.Quantity; AvailableQuantity = item.AvailableQuantity; DamagedQuantity = item.DamagedQuantity;
+        public event Action<bool>? CloseRequested;
+
+        public string ItemName { get; } = item.ItemName;
+
+        [ObservableProperty] private string _quantity = item.Quantity.ToString();
+        [ObservableProperty] private string _availableQuantity = item.AvailableQuantity.ToString();
+        [ObservableProperty] private string _damagedQuantity = item.DamagedQuantity.ToString();
+        [ObservableProperty] private string _reason = string.Empty;
+
+        [RelayCommand]
+        private Task SaveAsync() => RunAsync(async () =>
+        {
+            if (!QuantityFields.TryRead(Quantity, AvailableQuantity, DamagedQuantity, out var total, out var available, out var damaged))
+            {
+                ErrorMessage = "Enter whole numbers for the quantities.";
+                return;
+            }
+
+            var result = await service.AdjustInventoryQuantityAsync(item.InventoryItemId, new InventoryAdjustmentRequest
+            {
+                Quantity = total,
+                AvailableQuantity = available,
+                DamagedQuantity = damaged,
+                Reason = Reason
+            });
+            Report(result.Succeeded, result.Message, result.ErrorMessage);
+            if (result.Succeeded)
+            {
+                CloseRequested?.Invoke(true);
+            }
+        }, "The quantities were not saved.");
+
+        [RelayCommand]
+        private void Cancel() => CloseRequested?.Invoke(false);
     }
-    [RelayCommand] private async Task SaveAsync()
-    {
-        var result = await service.AdjustInventoryQuantityAsync(_itemId, new()
-        { Quantity = Quantity, AvailableQuantity = AvailableQuantity, DamagedQuantity = DamagedQuantity, Reason = Reason });
-        StatusMessage = result.Succeeded ? result.Message : result.ErrorMessage ?? result.Message;
-        if (result.Succeeded) CloseRequested?.Invoke(true);
-    }
-    [RelayCommand] private void Cancel() => CloseRequested?.Invoke(false);
 }

@@ -1,11 +1,12 @@
 using System.Windows;
 
-namespace KicsitLibrary.Desktop.Views;
-
-public partial class ReservationFormWindow : Window
+namespace KicsitLibrary.Desktop.Views
 {
-    public ReservationFormWindow()
+    public partial class ReservationFormWindow : Window
     {
-        InitializeComponent();
+        public ReservationFormWindow()
+        {
+            InitializeComponent();
+        }
     }
 }

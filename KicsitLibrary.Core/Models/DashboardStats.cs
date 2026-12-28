@@ -30,7 +30,14 @@ namespace KicsitLibrary.Core.Models
         public decimal FineCollectedToday { get; set; }
         public decimal FineCollectedThisMonth { get; set; }
         
-        public int NewArrivalsThisYear { get; set; }
+        public int NewArrivals { get; set; }
+        public int NewArrivalMonths { get; set; }
+
+        /// <summary>Unique titles of each department, for example CS 120. A title counts once, however many copies it has.</summary>
+        public System.Collections.Generic.IReadOnlyList<string> TitlesByDepartment { get; set; } = [];
+
+        public int UpcomingVisits { get; set; }
+        public string NextVisit { get; set; } = string.Empty;
         public int AuditRecords { get; set; }
         public int VisitRecords { get; set; }
         public int FurnitureEquipmentTotal { get; set; }

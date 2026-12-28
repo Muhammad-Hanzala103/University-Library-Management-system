@@ -96,7 +96,11 @@ namespace KicsitLibrary.Core.Enums
         ReservationAvailableReminder,
         ClearancePendingReminder,
         SystemAlert,
-        TwoFactorOtp
+        TwoFactorOtp,
+        PasswordReset,
+        AccountUpdate,
+        LoginAlert,
+        TestEmail
     }
 
     public enum ReservationStatus
@@ -113,5 +117,20 @@ namespace KicsitLibrary.Core.Enums
         Pending,
         Sent,
         Failed
+    }
+
+    /// <summary>
+    /// Operational delivery state shown to staff. It is derived from the stored status,
+    /// recipient and failure reason, so it can never claim a delivery that did not happen.
+    /// </summary>
+    public enum NotificationDeliveryState
+    {
+        Pending,
+        Queued,
+        Sent,
+        Failed,
+        MissingEmail,
+        SmtpNotConfigured,
+        RetryPending
     }
 }

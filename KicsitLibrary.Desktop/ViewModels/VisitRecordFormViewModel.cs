@@ -1,15 +1,18 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Desktop.Services;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
-    public partial class VisitRecordFormViewModel : ObservableObject
+    public partial class VisitRecordFormViewModel : ObservableObject, IDialogViewModel
     {
+        public event Action<bool>? CloseRequested;
+
         private readonly IConsumerService _consumerService;
         private readonly IAuthenticationService _authService;
         private readonly VisitRecord? _editingRecord;
@@ -25,7 +28,15 @@ namespace KicsitLibrary.Desktop.ViewModels
         private string _organizationName = string.Empty;
 
         [ObservableProperty]
-        private string _visitType = "ExternalVisit";
+        private string _visitType = "General Visitor";
+
+        public System.Collections.Generic.IReadOnlyList<string> VisitTypes { get; } = CreateVisitTypes();
+
+        [ObservableProperty]
+        private string _entryTime = DateTime.Now.ToString("hh:mm tt", CultureInfo.InvariantCulture);
+
+        [ObservableProperty]
+        private string _exitTime = string.Empty;
 
         [ObservableProperty]
         private DateTime _visitDate = DateTime.Now;
@@ -82,6 +93,8 @@ namespace KicsitLibrary.Desktop.ViewModels
                 OrganizationName = _editingRecord.OrganizationName;
                 VisitType = _editingRecord.VisitType;
                 VisitDate = _editingRecord.VisitDate;
+                EntryTime = _editingRecord.EntryTime?.ToString("hh:mm tt", CultureInfo.InvariantCulture) ?? string.Empty;
+                ExitTime = _editingRecord.ExitTime?.ToString("hh:mm tt", CultureInfo.InvariantCulture) ?? string.Empty;
                 VisitTeamMembers = _editingRecord.VisitTeamMembers;
                 Department = _editingRecord.Department;
                 Purpose = _editingRecord.Purpose;
@@ -96,12 +109,33 @@ namespace KicsitLibrary.Desktop.ViewModels
             }
         }
 
-        [RelayCommand]
-        private async Task SaveAsync(Window? window)
+        /// <summary>Inspections return about a year later, so the dashboard can announce the next one in time.</summary>
+        partial void OnVisitTypeChanged(string value)
         {
-            if (string.IsNullOrWhiteSpace(OrganizationName))
+            if (_editingRecord == null && NextFollowUpDate == null && value is "Inspector" or "Auditor" or "ExternalVisit")
             {
-                ErrorMessage = "Organization Name is required.";
+                NextFollowUpDate = VisitDate.Date.AddYears(1);
+            }
+        }
+
+        [RelayCommand]
+        private async Task SaveAsync()
+        {
+            if (string.IsNullOrWhiteSpace(VisitTeamMembers) && string.IsNullOrWhiteSpace(OrganizationName))
+            {
+                ErrorMessage = "Enter the visitor name or the organization.";
+                return;
+            }
+
+            if (!TryReadTime(EntryTime, out var entry) || !TryReadTime(ExitTime, out var exit))
+            {
+                ErrorMessage = "Times must look like 09:30 or 14:05.";
+                return;
+            }
+
+            if (entry.HasValue && exit < entry)
+            {
+                ErrorMessage = "The exit time cannot be before the entry time.";
                 return;
             }
             if (string.IsNullOrWhiteSpace(Purpose))
@@ -118,7 +152,9 @@ namespace KicsitLibrary.Desktop.ViewModels
                 var record = _editingRecord ?? new VisitRecord();
                 record.OrganizationName = OrganizationName.Trim();
                 record.VisitType = VisitType.Trim();
-                record.VisitDate = VisitDate;
+                record.VisitDate = VisitDate.Date;
+                record.EntryTime = entry;
+                record.ExitTime = exit;
                 record.VisitTeamMembers = VisitTeamMembers.Trim();
                 record.Department = Department.Trim();
                 record.Purpose = Purpose.Trim();
@@ -133,24 +169,20 @@ namespace KicsitLibrary.Desktop.ViewModels
 
                 if (_editingRecord == null)
                 {
-                    record.CreatedByUserId = _authService.CurrentUser?.Id ?? 1;
+                    record.CreatedByUserId = _authService.RequireUserId();
                     await _consumerService.AddVisitRecordAsync(record);
                 }
                 else
                 {
-                    record.UpdatedByUserId = _authService.CurrentUser?.Id ?? 1;
+                    record.UpdatedByUserId = _authService.RequireUserId();
                     await _consumerService.UpdateVisitRecordAsync(record);
                 }
 
-                if (window != null)
-                {
-                    window.DialogResult = true;
-                    window.Close();
-                }
+                CloseRequested?.Invoke(true);
             }
             catch (Exception ex)
             {
-                ErrorMessage = $"Failed to save visit record: {ex.Message}";
+                ErrorMessage = $"The visit was not saved. {ex.Message}";
             }
             finally
             {
@@ -158,14 +190,29 @@ namespace KicsitLibrary.Desktop.ViewModels
             }
         }
 
-        [RelayCommand]
-        private void Cancel(Window? window)
+        /// <summary>Empty text means that the time is not known yet.</summary>
+        private bool TryReadTime(string text, out DateTime? value)
         {
-            if (window != null)
+            value = null;
+            if (string.IsNullOrWhiteSpace(text))
             {
-                window.DialogResult = false;
-                window.Close();
+                return true;
             }
+
+            if (!TimeOnly.TryParse(text.Trim(), CultureInfo.InvariantCulture, out var time) &&
+                !TimeOnly.TryParse(text.Trim(), out time))
+            {
+                return false;
+            }
+
+            value = VisitDate.Date.Add(time.ToTimeSpan());
+            return true;
         }
+
+        private static System.Collections.Generic.IReadOnlyList<string> CreateVisitTypes() =>
+            ["General Visitor", "Auditor", "Inspector", "Guest", "Vendor", "ExternalVisit", "Other"];
+
+        [RelayCommand]
+        private void Cancel() => CloseRequested?.Invoke(false);
     }
 }

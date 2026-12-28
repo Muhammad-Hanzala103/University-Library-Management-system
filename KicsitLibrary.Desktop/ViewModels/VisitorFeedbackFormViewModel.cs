@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
@@ -9,8 +8,10 @@ using KicsitLibrary.Core.Interfaces;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
-    public partial class VisitorFeedbackFormViewModel : ObservableObject
+    public partial class VisitorFeedbackFormViewModel : ObservableObject, IDialogViewModel
     {
+        public event Action<bool>? CloseRequested;
+
         private readonly IConsumerService _consumerService;
         private readonly IAuthenticationService _authService;
         private readonly VisitorFeedback? _editingFeedback;
@@ -31,6 +32,15 @@ namespace KicsitLibrary.Desktop.ViewModels
 
         public IReadOnlyList<string> FeedbackTypes { get; } = new List<string> { "Suggestion", "Complaint", "Appreciation", "Inquiry", "Other" };
         public IReadOnlyList<string> StatusOptions { get; } = new List<string> { "New", "Reviewed", "Closed" };
+
+        partial void OnCnicChanged(string value)
+        {
+            var formatted = KicsitLibrary.Core.Helpers.LibraryValidator.FormatCnic(value);
+            if (formatted != value)
+            {
+                Cnic = formatted;
+            }
+        }
 
         public VisitorFeedbackFormViewModel(IConsumerService consumerService, IAuthenticationService authService, VisitorFeedback? editingFeedback)
         {
@@ -55,7 +65,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         }
 
         [RelayCommand]
-        private async Task SaveAsync(Window? window)
+        private async Task SaveAsync()
         {
             if (string.IsNullOrWhiteSpace(VisitorName))
             {
@@ -70,6 +80,18 @@ namespace KicsitLibrary.Desktop.ViewModels
             if (string.IsNullOrWhiteSpace(FeedbackText))
             {
                 ErrorMessage = "Feedback text is required.";
+                return;
+            }
+
+            if (!KicsitLibrary.Core.Helpers.LibraryValidator.IsCnicValid(Cnic))
+            {
+                ErrorMessage = "CNIC must look like 12345-1234567-1.";
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(Email) && !KicsitLibrary.Core.Helpers.LibraryValidator.IsEmailValid(Email))
+            {
+                ErrorMessage = "Enter a valid email address or leave it empty.";
                 return;
             }
 
@@ -99,11 +121,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                     await _consumerService.UpdateVisitorFeedbackAsync(feedback);
                 }
 
-                if (window != null)
-                {
-                    window.DialogResult = true;
-                    window.Close();
-                }
+                CloseRequested?.Invoke(true);
             }
             catch (Exception ex)
             {
@@ -116,13 +134,6 @@ namespace KicsitLibrary.Desktop.ViewModels
         }
 
         [RelayCommand]
-        private void Cancel(Window? window)
-        {
-            if (window != null)
-            {
-                window.DialogResult = false;
-                window.Close();
-            }
-        }
+        private void Cancel() => CloseRequested?.Invoke(false);
     }
 }

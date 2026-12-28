@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
@@ -19,8 +20,41 @@ namespace KicsitLibrary.Desktop.Helpers
             { 'O', "100010010" }, { 'P', "001010010" }, { 'Q', "000000111" }, { 'R', "100000110" },
             { 'S', "001000110" }, { 'T', "000010110" }, { 'U', "110000001" }, { 'V', "011000001" },
             { 'W', "111000000" }, { 'X', "010010001" }, { 'Y', "110010000" }, { 'Z', "011010000" },
-            { '-', "010000101" }, { '.', "110000100" }, { ' ', "011000100" }, { '*', "010010100" }
+            { '-', "010000101" }, { '.', "110000100" }, { ' ', "011000100" }, { '*', "010010100" },
+            { '$', "010101000" }, { '/', "010100010" }, { '+', "010001010" }, { '%', "000101010" }
         };
+
+        /// <summary>False when a scanner could not give the same text back, for example for Urdu letters or an underscore.</summary>
+        public static bool CanEncode(string text) =>
+            text.Length > 0 && text.All(ch => ch != '*' && Code39Patterns.ContainsKey(char.ToUpperInvariant(ch)));
+
+        /// <summary>Draws the bars into an area and leaves the empty margins that a scanner needs.</summary>
+        public static void DrawCode39(DrawingContext context, string text, Rect area)
+        {
+            const double wide = 2.5;
+            const double margin = 10;
+            var patterns = $"*{text.ToUpperInvariant()}*".Select(ch => Code39Patterns[ch]).ToList();
+            var units = patterns.Sum(pattern => pattern.Sum(bar => bar == '1' ? wide : 1)) + patterns.Count - 1 + 2 * margin;
+
+            // Short numbers do not need the full width. Very wide bars are as hard to scan as very thin ones.
+            var unit = Math.Min(area.Width / units, 1.6);
+            var x = area.Left + (area.Width - units * unit) / 2 + margin * unit;
+            foreach (var pattern in patterns)
+            {
+                for (var index = 0; index < pattern.Length; index++)
+                {
+                    var width = (pattern[index] == '1' ? wide : 1) * unit;
+                    if (index % 2 == 0)
+                    {
+                        context.DrawRectangle(Brushes.Black, null, new Rect(x, area.Top, width, area.Height));
+                    }
+
+                    x += width;
+                }
+
+                x += unit;
+            }
+        }
 
         public static DrawingImage GenerateCode39(string text)
         {

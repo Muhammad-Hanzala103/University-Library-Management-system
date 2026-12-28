@@ -1,5 +1,7 @@
 # Current Project Status
 
+> This is the log of the earlier development phases. File names, test counts and limits below belong to that time. The present state is in `README.md` and `KNOWN ISSUES.md`.
+
 This document catalogs all implemented and pending files, services, entities, ViewModels, and views inside Ilm-o-Kutub System.
 
 ---
@@ -154,7 +156,7 @@ gh repo rename Ilm-o-Kutub-System --repo OWNER/CURRENT_REPOSITORY
 - Added complete student and faculty/staff reservation eligibility, creation, queue, cancellation, expiry, availability, fulfillment, and query services.
 - Active, uncleared members are eligible only when they have no duplicate reservation, active issue for the same title, or unpaid/partial fine.
 - Queue order is deterministic by reservation date and record ID; only the first active queue member can be fulfilled.
-- Reservation expiry uses `ReservationExpiryDays`, defaulting safely to three days when the setting is absent or invalid.
+- Reservation expiry uses `ReservationExpiryDays`, defaulting safely to seven days when the setting is absent or invalid.
 - Returned available copies can mark the first queued reservation `Available` without automatically issuing the book.
 - Availability creates deduplicated in-app and email notification records; no email is sent automatically.
 - Missing recipient email creates a clear failed email record while preserving the in-app notification.
@@ -455,11 +457,4 @@ gh repo rename Ilm-o-Kutub-System --repo OWNER/CURRENT_REPOSITORY
 
 ## 3. Pending Components
 
-- **Views & ViewModels**:
-  - None. Settings management UI (Priority 10A) is completed.
-- **Services**:
-  - Supabase sync and deployment remain pending.
-- **Final Release Documentation**:
-  - Generate a complete professional repository-root `README.md` at final release so GitHub displays the project overview on the repository front page.
-  - The final README must include the project title, overview, key features, technology stack, architecture, screenshots placeholder, installation guide, database setup, default login accounts, build and test commands, release notes, known limitations, future improvements, contributors, and license placeholder.
-  - The project is still under active development, so the final `README.md` will be generated only after all main modules, testing, deployment, and release packaging are complete.
+See `KNOWN ISSUES.md`.

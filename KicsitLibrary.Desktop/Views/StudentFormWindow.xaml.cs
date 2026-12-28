@@ -1,14 +1,12 @@
 using System.Windows;
-using KicsitLibrary.Desktop.ViewModels;
 
 namespace KicsitLibrary.Desktop.Views
 {
     public partial class StudentFormWindow : Window
     {
-        public StudentFormWindow(StudentFormViewModel viewModel)
+        public StudentFormWindow()
         {
             InitializeComponent();
-            DataContext = viewModel;
         }
     }
 }

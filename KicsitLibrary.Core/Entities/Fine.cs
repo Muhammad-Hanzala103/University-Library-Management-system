@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using KicsitLibrary.Core.Enums;
 
@@ -35,5 +36,7 @@ namespace KicsitLibrary.Core.Entities
         public virtual User? CollectedByUser { get; set; }
         
         public string? Remarks { get; set; }
+
+        public virtual ICollection<FinePayment> Payments { get; set; } = new List<FinePayment>();
     }
 }

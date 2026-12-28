@@ -1,162 +1,146 @@
 using System;
-using System.Collections.ObjectModel;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Desktop.Helpers;
+using KicsitLibrary.Desktop.Services;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
-    public partial class FacultyStaffManagementViewModel : ObservableObject
+    public partial class FacultyStaffManagementViewModel : PageViewModel, INavigationTarget
     {
         private readonly IConsumerService _consumerService;
         private readonly IAuthenticationService _authService;
+        private readonly IPermissionService _permissionService;
+        private readonly IRecordDetailsService _recordService;
+        private readonly IUserPromptService _promptService;
+        private const string LoadFailure = "Members could not be loaded.";
+        private bool _isReady;
 
-        [ObservableProperty]
-        private ObservableCollection<FacultyStaff> _facultyStaffMembers = new();
+        public PagedList<FacultyStaff> Members { get; } = new();
+        public IReadOnlyList<string> Departments { get; } = [MemberOptions.Any, .. LibraryValidator.Departments];
+        public IReadOnlyList<string> Categories { get; } = [MemberOptions.Any, "Permanent faculty", "Visiting faculty", "Staff", "Guest"];
+        public IReadOnlyList<string> AccountStates => MemberOptions.AccountStates;
 
-        // Filters lists
-        public ObservableCollection<string> Departments { get; } = new(KicsitLibrary.Core.Helpers.LibraryValidator.Departments);
-        public ObservableCollection<FacultyType> FacultyTypes { get; } = new() 
-        { 
-            FacultyType.PermanentFaculty, 
-            FacultyType.VisitingFaculty, 
-            FacultyType.Staff, 
-            FacultyType.Guest 
-        };
+        [ObservableProperty] private string _searchQuery = string.Empty;
+        [ObservableProperty] private string _selectedDepartment = MemberOptions.Any;
+        [ObservableProperty] private string _selectedCategory = MemberOptions.Any;
+        [ObservableProperty] private string _selectedAccountState = MemberOptions.Any;
+        [ObservableProperty] private bool _canManage;
 
-        // Search Filter Properties
-        [ObservableProperty]
-        private string _searchQuery = string.Empty;
-
-        [ObservableProperty]
-        private FacultyType? _selectedFacultyType;
-
-        [ObservableProperty]
-        private string? _selectedDepartment;
-
-        [ObservableProperty]
-        private bool? _selectedActiveStatus;
-
-        [ObservableProperty]
-        private string _errorMessage = string.Empty;
-
-        [ObservableProperty]
-        private bool _isBusy;
-
-        public FacultyStaffManagementViewModel(IConsumerService consumerService, IAuthenticationService authService)
+        public FacultyStaffManagementViewModel(
+            IConsumerService consumerService,
+            IAuthenticationService authService,
+            IPermissionService permissionService,
+            IRecordDetailsService recordService,
+            IUserPromptService promptService)
         {
             _consumerService = consumerService ?? throw new ArgumentNullException(nameof(consumerService));
             _authService = authService ?? throw new ArgumentNullException(nameof(authService));
+            _permissionService = permissionService ?? throw new ArgumentNullException(nameof(permissionService));
+            _recordService = recordService ?? throw new ArgumentNullException(nameof(recordService));
+            _promptService = promptService ?? throw new ArgumentNullException(nameof(promptService));
+        }
 
-            _ = SearchAsync();
+        public async Task OnNavigatedToAsync(object? parameter)
+        {
+            CanManage = await _permissionService.HasAnyAsync(Permissions.ManageMembers);
+            _isReady = true;
+            await SearchAsync();
+        }
+
+        partial void OnSearchQueryChanged(string value) => FilterChanged();
+        partial void OnSelectedDepartmentChanged(string value) => FilterChanged();
+        partial void OnSelectedCategoryChanged(string value) => FilterChanged();
+        partial void OnSelectedAccountStateChanged(string value) => FilterChanged();
+
+        private void FilterChanged()
+        {
+            if (_isReady)
+            {
+                _ = RunDelayedAsync(LoadAsync, LoadFailure);
+            }
         }
 
         [RelayCommand]
-        public async Task SearchAsync()
-        {
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
-            {
-                var results = await _consumerService.SearchFacultyStaffAsync(
-                    string.IsNullOrWhiteSpace(SearchQuery) ? null : SearchQuery.Trim(),
-                    SelectedFacultyType,
-                    SelectedDepartment,
-                    SelectedActiveStatus
-                );
+        public Task SearchAsync() => RunAsync(LoadAsync, LoadFailure);
 
-                FacultyStaffMembers.Clear();
-                foreach (var member in results)
-                {
-                    FacultyStaffMembers.Add(member);
-                }
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Failed to load faculty/staff list: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
+        private async Task LoadAsync()
+        {
+            var category = Categories.ToList().IndexOf(SelectedCategory) - 1;
+            Members.Load(await _consumerService.SearchFacultyStaffAsync(
+                SearchQuery,
+                category < 0 ? null : (FacultyType)category,
+                MemberOptions.Selected(SelectedDepartment),
+                MemberOptions.State(SelectedAccountState)));
         }
 
         [RelayCommand]
         private async Task ClearFiltersAsync()
         {
+            _isReady = false;
             SearchQuery = string.Empty;
-            SelectedFacultyType = null;
-            SelectedDepartment = null;
-            SelectedActiveStatus = null;
-
+            SelectedCategory = SelectedDepartment = SelectedAccountState = MemberOptions.Any;
+            _isReady = true;
             await SearchAsync();
         }
 
         [RelayCommand]
-        private void AddFaculty()
-        {
-            var vm = new FacultyStaffFormViewModel(_consumerService, null);
-            var window = new Views.FacultyStaffFormWindow(vm);
-            if (window.ShowDialog() == true)
-            {
-                _ = SearchAsync();
-            }
-        }
+        private Task AddMemberAsync() => ShowFormAsync(null, "The member was added.");
 
         [RelayCommand]
-        private void EditFaculty(FacultyStaff? member)
+        private Task EditMemberAsync(FacultyStaff? member) =>
+            member == null ? Task.CompletedTask : ShowFormAsync(member.Id, "The member was updated.");
+
+        private async Task ShowFormAsync(int? memberId, string message)
         {
-            if (member == null) return;
-
-            var vm = new FacultyStaffFormViewModel(_consumerService, member);
-            var window = new Views.FacultyStaffFormWindow(vm);
-            if (window.ShowDialog() == true)
+            if (await _recordService.ShowFacultyFormAsync(memberId))
             {
-                _ = SearchAsync();
-            }
-        }
-
-        [RelayCommand]
-        private async Task DeleteFacultyAsync(FacultyStaff? member)
-        {
-            if (member == null) return;
-
-            var confirm = MessageBox.Show($"Are you sure you want to delete member '{member.Name}'? This will soft-delete their account but retain fine/borrowing histories.",
-                "Confirm Delete", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-
-            if (confirm == MessageBoxResult.Yes)
-            {
-                IsBusy = true;
-                try
-                {
-                    var userId = _authService.CurrentUser?.Id ?? 1;
-                    await _consumerService.DeleteFacultyStaffAsync(member.Id, "Deleted by librarian from UI", userId);
-                    await SearchAsync();
-                }
-                catch (Exception ex)
-                {
-                    ErrorMessage = $"Failed to delete member: {ex.Message}";
-                }
-                finally
-                {
-                    IsBusy = false;
-                }
+                await SearchAsync();
+                StatusMessage = message;
             }
         }
 
         [RelayCommand]
         private void ViewProfile(FacultyStaff? member)
         {
-            if (member == null) return;
+            if (member != null)
+            {
+                _recordService.OpenMemberProfile(member.Id, MemberType.FacultyStaff);
+            }
+        }
 
-            var vm = new ConsumerProfileViewModel(_consumerService, member.Id, MemberType.FacultyStaff);
-            var window = new Views.ConsumerProfileWindow(vm);
-            window.ShowDialog();
+        [RelayCommand]
+        private async Task DeleteMemberAsync(FacultyStaff? member)
+        {
+            if (member == null)
+            {
+                return;
+            }
+
+            var reason = _promptService.AskForText(
+                "Archive member",
+                $"{member.Name} will leave the active list. Loan and fine history is kept.",
+                "Reason",
+                "Archive",
+                isDangerous: true);
+            if (reason == null)
+            {
+                return;
+            }
+
+            await RunAsync(async () =>
+            {
+                await _consumerService.DeleteFacultyStaffAsync(member.Id, reason, _authService.RequireUserId());
+                await LoadAsync();
+                StatusMessage = $"{member.Name} was archived.";
+            }, $"{member.Name} was not archived.");
         }
     }
 }

@@ -1,87 +1,47 @@
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
-using Microsoft.Win32;
 
 namespace KicsitLibrary.Desktop.ViewModels;
 
 public partial class DocumentDetailsViewModel(IDocumentService documentService)
-    : ObservableObject
+    : PageViewModel, IDialogViewModel
 {
-    [ObservableProperty] private DocumentDetails? _details;
-    [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private bool _isBusy;
+    public event Action<bool>? CloseRequested;
 
-    public async Task LoadAsync(int documentUploadId)
+    [ObservableProperty] private DocumentDetails? _details;
+
+    public Task LoadAsync(int documentUploadId) => RunAsync(async () =>
     {
-        IsBusy = true;
-        try
+        Details = await documentService.GetDocumentDetailsAsync(documentUploadId) ??
+                  throw new InvalidOperationException("It was not found or your account may not see it.");
+        if (!Details.FileExists)
         {
-            Details = await documentService.GetDocumentDetailsAsync(documentUploadId);
-            StatusMessage = Details == null
-                ? "Document details were not found or are not visible to the current user."
-                : Details.FileStatusMessage;
+            ErrorMessage = Details.FileStatusMessage;
         }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Unable to load document details: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
+    }, "The document could not be opened.");
 
     [RelayCommand]
-    private async Task OpenAsync()
+    private Task OpenAsync() => RunAsync(async () =>
     {
-        if (Details == null)
-        {
-            StatusMessage = "Document details are not loaded.";
-            return;
-        }
-
-        var result = await documentService.OpenDocumentAsync(Details.DocumentUploadId);
-        StatusMessage = result.Succeeded
-            ? result.Message
-            : result.ErrorMessage ?? result.Message;
-    }
+        var result = await documentService.OpenDocumentAsync(Details!.DocumentUploadId);
+        Report(result.Succeeded, result.Message, result.ErrorMessage);
+    }, "The document could not be opened.");
 
     [RelayCommand]
     private async Task CopyToAsync()
     {
-        if (Details == null)
+        if (Details != null && DocumentCopy.ChooseFolder(Details.OriginalFileName) is { } folder)
         {
-            StatusMessage = "Document details are not loaded.";
-            return;
+            await RunAsync(async () =>
+            {
+                var result = await documentService.CopyDocumentToAsync(Details.DocumentUploadId, folder);
+                Report(result.Succeeded, $"The document was copied as {result.FileName}.", result.ErrorMessage ?? result.Message);
+            }, "The document was not copied.");
         }
-
-        var dialog = new SaveFileDialog
-        {
-            Title = "Choose document copy destination",
-            FileName = Details.OriginalFileName,
-            Filter = "All files (*.*)|*.*",
-            OverwritePrompt = false
-        };
-        if (dialog.ShowDialog() != true)
-        {
-            return;
-        }
-
-        var folder = Path.GetDirectoryName(dialog.FileName);
-        if (string.IsNullOrWhiteSpace(folder))
-        {
-            StatusMessage = "Destination folder is required.";
-            return;
-        }
-
-        var result = await documentService.CopyDocumentToAsync(
-            Details.DocumentUploadId,
-            folder);
-        StatusMessage = result.Succeeded
-            ? $"{result.Message} Copied as {result.FileName}."
-            : result.ErrorMessage ?? result.Message;
     }
+
+    [RelayCommand]
+    private void Close() => CloseRequested?.Invoke(true);
 }

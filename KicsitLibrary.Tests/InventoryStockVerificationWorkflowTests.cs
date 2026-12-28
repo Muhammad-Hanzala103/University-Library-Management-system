@@ -139,6 +139,33 @@ public class InventoryStockVerificationWorkflowTests
         Assert.True(result.Succeeded); Assert.Equal(BookStatus.Missing, setup.Data.Copy.AvailabilityStatus); Assert.True(result.Item!.IsReconciled);
     }
 
+    [Fact] public async Task MarkRemaining_RecordsShelfCopiesAsMissing_ButNotCopiesOnLoan()
+    {
+        await using var db = await SqliteTestDatabase.CreateAsync(); var data = await db.AddCirculationDataAsync();
+        var shelfCopy = new BookCopy { AccessionNumber = "SHELF-1", BookMasterId = data.Book.Id, AvailabilityStatus = BookStatus.Available };
+        var repairCopy = new BookCopy { AccessionNumber = "REPAIR-1", BookMasterId = data.Book.Id, AvailabilityStatus = BookStatus.UnderRepair };
+        db.Context.BookCopies.AddRange(shelfCopy, repairCopy);
+        await db.AddIssueAsync(data, DateTime.UtcNow.AddDays(5));
+        var service = new StockVerificationService(db.Context, Admin(data.User));
+        var sessionId = (await service.StartVerificationSessionAsync("Annual verification")).Session!.StockVerificationSessionId;
+
+        var result = await service.BulkMarkUnverifiedAsync(sessionId, "Shelf search finished");
+
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Equal((1, 1, 1, 2), (result.Summary!.MissingCount, result.Summary.IssuedCount, result.Summary.MismatchedCount, result.Summary.MatchedCount));
+        var missing = await db.Context.StockVerificationEntries.SingleAsync(x => x.ActualStatus == BookStatus.Missing);
+        Assert.Equal(shelfCopy.Id, missing.BookCopyId);
+    }
+
+    [Fact] public async Task MarkRemaining_IsRefusedAfterCompletion()
+    {
+        var setup = await CreateStockAsync(); await using var db = setup.Db;
+        await setup.Service.CompleteVerificationSessionAsync(setup.SessionId, "Completed count");
+        var result = await setup.Service.BulkMarkUnverifiedAsync(setup.SessionId, "Too late");
+        Assert.False(result.Succeeded);
+        Assert.Null((await db.Context.StockVerificationEntries.SingleAsync()).ActualStatus);
+    }
+
     [Fact] public async Task StockVerificationReport_ReflectsVerificationData()
     {
         var setup = await CreateStockAsync(); await using var db = setup.Db;

@@ -33,6 +33,51 @@ public class OverdueSchedulerTests
     }
 
     [Fact]
+    public async Task ManualRun_WorksWhileTheAutomaticScheduleIsOff()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync();
+        var data = await database.AddCirculationDataAsync();
+        await database.AddIssueAsync(data, LocalDateToUtc(DateTime.Now.Date.AddDays(-2)));
+        await database.ConfigureSchedulerSettingsAsync(enabled: false);
+        using var harness = CreateHarness(database);
+
+        var result = await harness.Scheduler.RunManualOverdueCheckAsync(data.User.Id);
+
+        Assert.True(result.Succeeded, result.FailureReason);
+        Assert.Equal((1, 2), (result.ProcessedCount, result.CreatedCount));
+    }
+
+    [Fact]
+    public async Task ReturnedMaterial_IsNeverReminded_EvenWhenItCameBackLate()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync();
+        var data = await database.AddCirculationDataAsync();
+        await database.ConfigureValidEmailSettingsAsync();
+        var issue = await database.AddIssueAsync(data, LocalDateToUtc(DateTime.Now.Date.AddDays(-10)));
+        await database.ConfigureSchedulerSettingsAsync(enabled: true, sendPendingEmails: false);
+        using var harness = CreateHarness(database);
+        Assert.Equal(2, (await harness.Scheduler.RunAsync(data.User.Id)).CreatedCount);
+        database.Context.ReceiveRecords.Add(new ReceiveRecord
+        {
+            IssueRecordId = issue.Id,
+            ReceiveDate = DateTime.UtcNow,
+            ReceivedByUserId = data.User.Id
+        });
+        await database.Context.SaveChangesAsync();
+
+        // The reminder that was already waiting is not sent.
+        await database.ConfigureSchedulerSettingsAsync(enabled: true, sendPendingEmails: true);
+        await harness.Scheduler.RunAsync(data.User.Id);
+        Assert.Equal(0, harness.Transport.SendCount);
+
+        // And no new one is made after the waiting time between reminders has passed.
+        await database.Context.NotificationRecords.IgnoreQueryFilters().ExecuteDeleteAsync();
+        var result = await harness.Scheduler.RunAsync(data.User.Id);
+        Assert.Equal((0, 0), (result.ProcessedCount, result.CreatedCount));
+        Assert.Equal(0, await database.Context.NotificationRecords.CountAsync());
+    }
+
+    [Fact]
     public async Task RunAsync_CreatesOverdueNotificationRecordsWhenEnabled()
     {
         await using var database = await SqliteTestDatabase.CreateAsync();

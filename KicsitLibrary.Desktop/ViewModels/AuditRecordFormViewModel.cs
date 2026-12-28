@@ -1,82 +1,70 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Enums;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
 
-namespace KicsitLibrary.Desktop.ViewModels;
-
-public partial class AuditRecordFormViewModel(
-    IAuditRecordService service) : ObservableObject
+namespace KicsitLibrary.Desktop.ViewModels
 {
-    private int? _auditRecordId;
-    public event Action<bool?>? CloseRequested;
-    public IReadOnlyList<string> AuditTypes { get; } =
-        ["Internal Audit", "External Audit", "Financial Audit", "Stock Audit",
-         "HEC Audit", "PEC Audit", "QEC Audit", "NCEAC Audit", "Other"];
-    public IReadOnlyList<AuditStatus> StatusValues { get; } = Enum.GetValues<AuditStatus>();
-
-    [ObservableProperty] private string _windowTitle = "Add Audit Record";
-    [ObservableProperty] private AuditRecordDetails _record = new()
+    public partial class AuditRecordFormViewModel(IAuditRecordService service) : PageViewModel, IDialogViewModel
     {
-        AuditDate = DateTime.Today,
-        AuditType = "Internal Audit",
-        Status = AuditStatus.Draft
-    };
-    [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private bool _isBusy;
+        private int? _auditRecordId;
 
-    public async Task LoadAsync(int? auditRecordId)
-    {
-        _auditRecordId = auditRecordId;
-        if (auditRecordId.HasValue)
+        public event Action<bool>? CloseRequested;
+
+        public IReadOnlyList<string> AuditTypes => AuditRecordsViewModel.AuditTypes;
+        public IReadOnlyList<AuditStatus> StatusValues { get; } = Enum.GetValues<AuditStatus>();
+        public IReadOnlyList<string> FinancialYears { get; private set; } = FinancialYearState.GetSelectableYears();
+
+        [ObservableProperty] private string _windowTitle = "Add Audit Record";
+        [ObservableProperty] private AuditRecordDetails _record = new()
         {
-            Record = await service.GetAuditRecordDetailsAsync(auditRecordId.Value);
-            WindowTitle = $"Edit Audit Record: {Record.AuditNumber}";
-        }
-        else
+            AuditType = AuditRecordsViewModel.AuditTypes[0],
+            FinancialYear = FinancialYearState.SelectedYear
+        };
+
+        /// <summary>Returns an error message when the record cannot be opened.</summary>
+        public async Task<string?> LoadAsync(int? auditRecordId)
         {
-            var records = await service.GetAuditRecordsAsync(new AuditRecordFilter { Limit = 2000 });
-            var maxVal = 0;
-            foreach (var r in records)
+            _auditRecordId = auditRecordId;
+            await RunAsync(async () =>
             {
-                if (int.TryParse(r.AuditNumber, out var val) && val > maxVal)
+                if (auditRecordId.HasValue)
                 {
-                    maxVal = val;
+                    Record = await service.GetAuditRecordDetailsAsync(auditRecordId.Value);
+                    WindowTitle = $"Edit Audit Record {Record.AuditNumber}";
+                    if (Record.FinancialYear.Length > 0 && !FinancialYears.Contains(Record.FinancialYear))
+                    {
+                        FinancialYears = [Record.FinancialYear, .. FinancialYears];
+                    }
                 }
-            }
-            Record.AuditNumber = (maxVal + 1).ToString();
-            WindowTitle = "Add Audit Record";
+                else
+                {
+                    Record.AuditNumber = await service.GetNextAuditNumberAsync();
+                }
+            }, "The audit record could not be opened.");
+            return ErrorMessage.Length == 0 ? null : ErrorMessage;
         }
-    }
 
-    [RelayCommand]
-    private async Task SaveAsync()
-    {
-        IsBusy = true;
-        try
+        [RelayCommand]
+        private Task SaveAsync() => RunAsync(async () =>
         {
             var result = _auditRecordId.HasValue
                 ? await service.UpdateAuditRecordAsync(_auditRecordId.Value, Record)
                 : await service.CreateAuditRecordAsync(Record);
-            StatusMessage = result.Succeeded ? result.Message : result.ErrorMessage ?? result.Message;
+            Report(result.Succeeded, result.Message, result.ErrorMessage);
             if (result.Succeeded)
+            {
                 CloseRequested?.Invoke(true);
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Unable to save audit record: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
+            }
+        }, "The audit record was not saved.");
 
-    [RelayCommand]
-    private Task CancelAsync()
-    {
-        CloseRequested?.Invoke(false);
-        return Task.CompletedTask;
+        [RelayCommand]
+        private void Cancel() => CloseRequested?.Invoke(false);
     }
 }

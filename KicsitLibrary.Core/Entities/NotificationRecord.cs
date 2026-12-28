@@ -31,5 +31,46 @@ namespace KicsitLibrary.Core.Entities
         public DateTime? ReadAt { get; set; }
         public string? FailureReason { get; set; }
         public string? DeduplicationKey { get; set; }
+
+        /// <summary>Derived state for display and filtering. Not stored.</summary>
+        public NotificationDeliveryState DeliveryState => ResolveDeliveryState();
+
+        /// <summary>
+        /// One time codes are never stored, so these records cannot be sent again.
+        /// </summary>
+        public bool ContainsWithheldContent =>
+            NotificationType is NotificationType.TwoFactorOtp or NotificationType.PasswordReset;
+
+        private NotificationDeliveryState ResolveDeliveryState()
+        {
+            if (Status == NotificationStatus.Sent)
+            {
+                return NotificationDeliveryState.Sent;
+            }
+
+            if (Channel == "Email" && string.IsNullOrWhiteSpace(RecipientEmail))
+            {
+                return NotificationDeliveryState.MissingEmail;
+            }
+
+            if (Channel == "Email" && FailureReason != null &&
+                (FailureReason.StartsWith("Email notifications are disabled", StringComparison.OrdinalIgnoreCase) ||
+                 FailureReason.StartsWith("Missing email setting", StringComparison.OrdinalIgnoreCase)))
+            {
+                return NotificationDeliveryState.SmtpNotConfigured;
+            }
+
+            if (Status == NotificationStatus.Failed)
+            {
+                return Channel == "Email" && RetryCount > 0 && !ContainsWithheldContent &&
+                       FailureReason?.StartsWith("Maximum retry count", StringComparison.OrdinalIgnoreCase) != true
+                    ? NotificationDeliveryState.RetryPending
+                    : NotificationDeliveryState.Failed;
+            }
+
+            return Channel == "Email"
+                ? NotificationDeliveryState.Queued
+                : NotificationDeliveryState.Pending;
+        }
     }
 }

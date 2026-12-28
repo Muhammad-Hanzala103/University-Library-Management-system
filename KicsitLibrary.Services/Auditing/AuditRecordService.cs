@@ -32,14 +32,14 @@ public sealed class AuditRecordService : IAuditRecordService
             .AsQueryable();
         if (!string.IsNullOrWhiteSpace(filter.SearchText))
         {
-            var search = filter.SearchText.Trim();
+            var search = filter.SearchText.Trim().ToLowerInvariant();
             query = query.Where(item =>
-                item.AuditNumber.Contains(search) ||
-                item.AuditType.Contains(search) ||
-                item.Observations.Contains(search) ||
-                item.Findings.Contains(search) ||
-                item.Suggestions.Contains(search) ||
-                item.ResponsiblePerson.Contains(search));
+                item.AuditNumber.ToLower().Contains(search) ||
+                item.AuditType.ToLower().Contains(search) ||
+                item.Observations.ToLower().Contains(search) ||
+                item.Findings.ToLower().Contains(search) ||
+                item.Suggestions.ToLower().Contains(search) ||
+                item.ResponsiblePerson.ToLower().Contains(search));
         }
         if (!string.IsNullOrWhiteSpace(filter.AuditType))
             query = query.Where(item => item.AuditType == filter.AuditType);
@@ -90,6 +90,20 @@ public sealed class AuditRecordService : IAuditRecordService
         return Map(record);
     }
 
+    public async Task<string> GetNextAuditNumberAsync(
+        CancellationToken cancellationToken = default)
+    {
+        // Archived records keep their numbers, so a number is never used twice.
+        var numbers = await _context.AuditRecords.IgnoreQueryFilters().AsNoTracking()
+            .Select(item => item.AuditNumber)
+            .ToListAsync(cancellationToken);
+        var highest = numbers
+            .Select(number => int.TryParse(number, out var value) ? value : 0)
+            .DefaultIfEmpty()
+            .Max();
+        return (highest + 1).ToString();
+    }
+
     public async Task<AuditActionResult> CreateAuditRecordAsync(
         AuditRecordDetails request,
         CancellationToken cancellationToken = default)
@@ -97,20 +111,7 @@ public sealed class AuditRecordService : IAuditRecordService
         if (!await CanManageAsync())
             return Failure("The current user cannot create audit records.");
 
-        // Automatically generate sequential unique audit number
-        var maxAuditNum = 0;
-        var auditRecords = await _context.AuditRecords.IgnoreQueryFilters().AsNoTracking().Select(item => item.AuditNumber).ToListAsync(cancellationToken);
-        foreach (var numStr in auditRecords)
-        {
-            if (int.TryParse(numStr, out var val))
-            {
-                if (val > maxAuditNum)
-                {
-                    maxAuditNum = val;
-                }
-            }
-        }
-        request.AuditNumber = (maxAuditNum + 1).ToString();
+        request.AuditNumber = await GetNextAuditNumberAsync(cancellationToken);
 
         var validation = Validate(request);
         if (validation != null)

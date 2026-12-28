@@ -5,12 +5,31 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using KicsitLibrary.Core;
 using KicsitLibrary.Core.Entities;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
 
 namespace KicsitLibrary.Data
 {
     public class DbSeeder
     {
+        // Documented first passwords of the built in accounts. The application asks to replace them.
+        private static readonly Dictionary<string, string> InitialPasswords = new()
+        {
+            ["superadmin"] = "SuperAdmin123!",
+            ["admin"] = "Admin123!",
+            ["librarian"] = "Librarian123!",
+            ["assistant"] = "Assistant123!",
+            ["auditor"] = "Auditor123!",
+            ["viewer"] = "Viewer123!"
+        };
+
+        internal static string GetInitialPassword(string username) => InitialPasswords[username];
+
+        /// <summary>True while a built in account still has the password from the documentation.</summary>
+        public static bool HasInitialPassword(User user, IPasswordHasher passwordHasher) =>
+            InitialPasswords.TryGetValue(user.Username, out var password) &&
+            passwordHasher.VerifyPassword(password, user.PasswordHash);
+
         public static async Task SeedAsync(KicsitLibraryDbContext context, IPasswordHasher passwordHasher)
         {
             // 1. Seed Roles
@@ -24,6 +43,7 @@ namespace KicsitLibrary.Data
                 new() { Name = "Faculty", Description = "Read-only access to own issued history and search catalog." },
                 new() { Name = "Visiting Faculty", Description = "Read-only access to own issued history and search catalog." },
                 new() { Name = "Staff", Description = "Read-only access to own issued history and search catalog." },
+                new() { Name = "Visitor", Description = "Searches the catalog only." },
                 new() { Name = "Auditor", Description = "Access to audits, inventory, and visit logs." },
                 new() { Name = "Read Only Viewer", Description = "View selected reports and catalog only." }
             };
@@ -51,6 +71,8 @@ namespace KicsitLibrary.Data
                 new() { Code = "MANAGE_USERS", Name = "Manage Users", Description = "Add, edit, delete user accounts." },
                 new() { Code = "MANAGE_ROLES", Name = "Manage Roles & Permissions", Description = "Change role settings." },
                 new() { Code = "MANAGE_BOOKS", Name = "Manage Catalog Books", Description = "Insert and delete catalog books." },
+                new() { Code = "MANAGE_MEMBERS", Name = "Manage Members", Description = "Add, edit and archive students, faculty and staff." },
+                new() { Code = "VIEW_MEMBERS", Name = "View Members", Description = "Search members and open their library profile." },
                 new() { Code = "ISSUE_BOOK", Name = "Issue Library Material", Description = "Issue books to members." },
                 new() { Code = "RECEIVE_BOOK", Name = "Receive Library Material", Description = "Receive returned books." },
                 new() { Code = "MANAGE_FINES", Name = "Manage Fines", Description = "Collect or waive fines." },
@@ -86,9 +108,9 @@ namespace KicsitLibrary.Data
             // 3. Seed RolePermissions
             var rolePermissionMappings = new List<(Role role, string[] permissionCodes)>
             {
-                (adminRole, new[] { "MANAGE_USERS", "MANAGE_ROLES", "VIEW_REPORTS", "MANAGE_SYSTEM", "VIEW_BACKUPS", "MANAGE_BACKUPS", "MANAGE_AUTOMATIC_BACKUPS", "VIEW_RESTORES", "MANAGE_RESTORES", "VIEW_OWNERSHIP_STATUS", "MANAGE_OWNERSHIP_STATUS", "VIEW_DOCUMENTS", "OPEN_DOCUMENTS", "MANAGE_DOCUMENTS" }),
-                (librarianRole, new[] { "MANAGE_BOOKS", "ISSUE_BOOK", "RECEIVE_BOOK", "MANAGE_FINES", "MANAGE_RESERVATIONS", "VIEW_REPORTS", "MANAGE_VISITS", "MANAGE_AUDITS", "VIEW_AUDITS", "MANAGE_INVENTORY", "VIEW_INVENTORY", "VIEW_BACKUPS", "VIEW_RESTORES", "VIEW_OWNERSHIP_STATUS", "VIEW_DOCUMENTS", "OPEN_DOCUMENTS", "MANAGE_DOCUMENTS" }),
-                (assistantLibrarianRole, new[] { "ISSUE_BOOK", "RECEIVE_BOOK", "MANAGE_RESERVATIONS", "VIEW_REPORTS" }),
+                (adminRole, new[] { "MANAGE_MEMBERS", "VIEW_MEMBERS", "MANAGE_USERS", "MANAGE_ROLES", "VIEW_REPORTS", "MANAGE_SYSTEM", "VIEW_BACKUPS", "MANAGE_BACKUPS", "MANAGE_AUTOMATIC_BACKUPS", "VIEW_RESTORES", "MANAGE_RESTORES", "VIEW_OWNERSHIP_STATUS", "MANAGE_OWNERSHIP_STATUS", "VIEW_DOCUMENTS", "OPEN_DOCUMENTS", "MANAGE_DOCUMENTS" }),
+                (librarianRole, new[] { "MANAGE_MEMBERS", "VIEW_MEMBERS", "MANAGE_BOOKS", "ISSUE_BOOK", "RECEIVE_BOOK", "MANAGE_FINES", "MANAGE_RESERVATIONS", "VIEW_REPORTS", "MANAGE_VISITS", "MANAGE_AUDITS", "VIEW_AUDITS", "MANAGE_INVENTORY", "VIEW_INVENTORY", "VIEW_BACKUPS", "VIEW_RESTORES", "VIEW_OWNERSHIP_STATUS", "VIEW_DOCUMENTS", "OPEN_DOCUMENTS", "MANAGE_DOCUMENTS" }),
+                (assistantLibrarianRole, new[] { "VIEW_MEMBERS", "ISSUE_BOOK", "RECEIVE_BOOK", "MANAGE_RESERVATIONS", "VIEW_REPORTS" }),
                 (auditorRole, new[] { "VIEW_REPORTS", "VIEW_AUDITS", "VIEW_INVENTORY", "VIEW_BACKUPS", "VIEW_RESTORES", "VIEW_OWNERSHIP_STATUS", "VIEW_DOCUMENTS", "OPEN_DOCUMENTS" }),
                 (viewerRole, new[] { "VIEW_REPORTS", "VIEW_DOCUMENTS" })
             };
@@ -112,24 +134,24 @@ namespace KicsitLibrary.Data
             await context.SaveChangesAsync();
 
             // 4. Seed Default Users
-            var usersToSeed = new List<(string username, string password, string fullName, string email, Role role)>
+            var usersToSeed = new List<(string username, string fullName, string email, Role role)>
             {
-                ("superadmin", "SuperAdmin123!", "Super Administrator", "superadmin@kicsit.edu.pk", superAdminRole),
-                ("admin", "Admin123!", "System Administrator", "admin@kicsit.edu.pk", adminRole),
-                ("librarian", "Librarian123!", "Head Librarian", "librarian@kicsit.edu.pk", librarianRole),
-                ("assistant", "Assistant123!", "Assistant Librarian", "assistant@kicsit.edu.pk", assistantLibrarianRole),
-                ("auditor", "Auditor123!", "External Auditor", "auditor@hec.gov.pk", auditorRole),
-                ("viewer", "Viewer123!", "Read Only Observer", "viewer@kicsit.edu.pk", viewerRole)
+                ("superadmin", "Super Administrator", "superadmin@kicsit.edu.pk", superAdminRole),
+                ("admin", "System Administrator", "admin@kicsit.edu.pk", adminRole),
+                ("librarian", "Head Librarian", "librarian@kicsit.edu.pk", librarianRole),
+                ("assistant", "Assistant Librarian", "assistant@kicsit.edu.pk", assistantLibrarianRole),
+                ("auditor", "External Auditor", "auditor@hec.gov.pk", auditorRole),
+                ("viewer", "Read Only Observer", "viewer@kicsit.edu.pk", viewerRole)
             };
 
             foreach (var u in usersToSeed)
             {
-                if (!await context.Users.AnyAsync(user => user.Username == u.username))
+                if (!await context.Users.IgnoreQueryFilters().AnyAsync(user => user.Username == u.username))
                 {
                     var newUser = new User
                     {
                         Username = u.username,
-                        PasswordHash = passwordHasher.HashPassword(u.password),
+                        PasswordHash = passwordHasher.HashPassword(InitialPasswords[u.username]),
                         FullName = u.fullName,
                         Email = u.email,
                         IsActive = true
@@ -191,8 +213,47 @@ namespace KicsitLibrary.Data
                 { "StudentIssueLimit", ("3", "Maximum books a student can borrow", "Borrowing") },
                 { "FacultyIssueLimit", ("10", "Maximum books a faculty can borrow", "Borrowing") },
                 { "StaffIssueLimit", ("5", "Maximum books a staff member can borrow", "Borrowing") },
-                { "DefaultIssueDays", ("14", "Standard issue duration in days", "Borrowing") },
-                { "ReservationExpiryDays", ("3", "Days a reservation remains available before expiring", "Reservation") },
+                { "DefaultIssueDays", ("14", "Used when material is issued or renewed", "Borrowing") },
+                { "FacultyIssueDays", ("30", "Used when material is issued or renewed", "Borrowing") },
+                { "MaximumRenewals", ("2", "How often one loan may be extended. 0 turns renewals off", "Borrowing") },
+                { "ReservationExpiryDays", ("7", "Days a held copy waits for pickup before the next member is served", "Reservation") },
+                { "PendingReservationDays", ("60", "Days a request may wait in the queue for a copy", "Reservation") },
+                { "RequireStandardNumber", ("True", "Turn this off while old material without a number is entered", "Catalog") },
+                { "NewArrivalMonths", ("5", "Counted from the purchase date", "Catalog") },
+                { "DepartmentList", (LibraryValidator.DefaultDepartments, "Used for members. Separate the names with commas", "Members") },
+                { "ProgramList", (LibraryValidator.DefaultPrograms, "Used for students. Separate the names with commas", "Members") },
+                { "ReservationWorkerEnabled", ("True", "Serve the reservation queue and expire old holds in the background", "Scheduler") },
+                { "ReservationWorkerIntervalMinutes", ("15", "Minutes between reservation queue checks", "Scheduler") },
+                { "ReservationWorkerLastRunAt", ("", "UTC time of the last reservation queue check", "Scheduler") },
+                { "ReservationWorkerLastMessage", ("", "Result of the last reservation queue check", "Scheduler") },
+                { "FineReminderWorkerEnabled", ("False", "Queue reminders for unpaid fines in the background", "Scheduler") },
+                { "FineReminderIntervalHours", ("24", "Hours between fine reminder runs", "Scheduler") },
+                { "FineReminderLastRunAt", ("", "UTC time of the last fine reminder run", "Scheduler") },
+                { "FineReminderLastMessage", ("", "Result of the last fine reminder run", "Scheduler") },
+                { "LostDamageSurcharge", ("200", "Added to the purchase price when material is lost or damaged", "Billing") },
+                { "OverdueNotificationsEnabled", ("True", "Send overdue reminders by email", "Notifications") },
+                { "ReservationNotificationsEnabled", ("True", "Email members when a reserved title is ready", "Notifications") },
+                { "FineNotificationsEnabled", ("True", "Send fine reminders by email", "Notifications") },
+                { "LoginNotificationsEnabled", ("False", "Email account owners after each sign in", "Notifications") },
+                { "MaxFailedLoginAttempts", ("5", "Wrong passwords allowed before the account is locked for a while", "Security") },
+                { "LoginLockoutMinutes", ("15", "How long an account stays locked", "Security") },
+                { "AllowAccountRequests", ("True", "New requests always wait for administrator approval", "Authentication") },
+                { "TwoFactorEnabled", ("True", "Lets people protect their account with an emailed code. Turning this off stops asking for codes", "TwoFactor") },
+                { "TwoFactorRequiredForAdministrators", ("False", "Email must work first, otherwise administrators cannot sign in", "TwoFactor") },
+                { "OtpExpiryMinutes", ("5", "How long a verification code can be used", "TwoFactor") },
+                { "OtpMaxAttempts", ("3", "Wrong codes allowed before a new code is needed", "TwoFactor") },
+                { "OtpResendCooldownSeconds", ("60", "Minimum wait before another code is sent", "TwoFactor") },
+                { "MicrosoftLoginEnabled", ("False", "Works only for people with an approved library account", "ExternalLogin") },
+                { "MicrosoftClientId", ("", "From the app registration. Add http://localhost as a mobile and desktop redirect address", "ExternalLogin") },
+                { "MicrosoftTenantId", ("", "Directory (tenant) ID of your institution", "ExternalLogin") },
+                { "GoogleLoginEnabled", ("False", "Works only for people with an approved library account", "ExternalLogin") },
+                { "GoogleClientId", ("", "OAuth client of type Desktop app from Google Cloud Console", "ExternalLogin") },
+                { "GoogleClientSecret", ("", "Stored encrypted on this computer", "ExternalLogin") },
+                { "LibraryName", ("Central Library", "Shown on slips and receipts", "Institute") },
+                { "ApplicationDisplayName", (ProductBrand.Name, "Shown in the window title", "Institute") },
+                { "UiAnimationsEnabled", ("True", "Short transitions between screens", "Interface") },
+                { "UiSidebarCompact", ("False", "Show icons only until the menu button is used", "Interface") },
+                { "ShowHelpfulHints", ("True", "Show a short explanation when the pointer rests on a button", "Interface") },
                 { "NotificationCooldownHours", ("24", "Minimum hours between reminders for the same issue and channel", "Notifications") },
                 { "EmailNotificationEnabled", ("False", "Enable or disable email alerts", "Notifications") },
                 { "WhatsAppNotificationEnabled", ("False", "Enable or disable WhatsApp alerts via Twilio", "Notifications") },
@@ -203,11 +264,11 @@ namespace KicsitLibrary.Data
                 { "WhatsAppTwilioFromNumber", ("", "Twilio phone number for WhatsApp", "Notifications") },
                 { "ReminderBeforeDueDays", ("2", "Days before due date for a future reminder workflow", "Notifications") },
                 { "MaxNotificationRetryCount", ("3", "Maximum manual retry attempts for a notification record", "Notifications") },
-                { "SmtpHost", ("", "SMTP server host name", "Notifications") },
-                { "SmtpPort", ("587", "SMTP server port", "Notifications") },
+                { "SmtpHost", ("", "For example smtp.gmail.com or smtp.office365.com", "Notifications") },
+                { "SmtpPort", ("587", "587 for STARTTLS or 465 for SSL", "Notifications") },
                 { "SmtpUseSsl", ("True", "Use TLS for SMTP delivery", "Notifications") },
                 { "SmtpUser", ("", "SMTP account username", "Notifications") },
-                { "SmtpPassword", ("", "Development placeholder only; configure securely before use", "Notifications") },
+                { "SmtpPassword", ("", "Stored encrypted on this computer. Gmail needs an app password", "Notifications") },
                 { "SmtpFromEmail", ("", "Sender email address", "Notifications") },
                 { "SmtpFromName", (ProductBrand.Name, "Sender display name", "Notifications") },
                 { "OverdueSchedulerEnabled", ("False", "Enable periodic overdue processing", "Scheduler") },
@@ -243,7 +304,7 @@ namespace KicsitLibrary.Data
                 { "BackupDefaultFolder", ("", $"Empty uses Documents\\{ProductBrand.BackupFolderName}", "Backup") },
                 { "BackupCompressionEnabled", ("False", "Compress manual backups by default", "Backup") },
                 { "BackupVerifyAfterCreation", ("True", "Verify manual backups after creation", "Backup") },
-                { "BackupRetentionDays", ("30", "Future retention policy; automatic deletion is not implemented", "Backup") },
+                { "BackupRetentionDays", ("30", "Age after which manual backups are listed for review", "Backup") },
                 { "BackupMaxHistoryRows", ("500", "Maximum backup history rows returned by default", "Backup") },
                 { "AutomaticBackupEnabled", ("False", "Enable periodic automatic SQLite backups", "AutomaticBackup") },
                 { "AutomaticBackupRunOnStartup", ("False", "Run one automatic backup after startup delay", "AutomaticBackup") },
@@ -272,9 +333,14 @@ namespace KicsitLibrary.Data
                 { "DocumentAllowedExtensions", (".pdf,.docx,.xlsx,.jpg,.jpeg,.png", "Allowed document upload extensions", "Documents") }
             };
 
+            var existingKeys = (await context.SystemSettings
+                    .IgnoreQueryFilters()
+                    .Select(setting => setting.Key)
+                    .ToListAsync())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var setting in defaultSettings)
             {
-                if (!await context.SystemSettings.AnyAsync(s => s.Key == setting.Key))
+                if (!existingKeys.Contains(setting.Key))
                 {
                     await context.SystemSettings.AddAsync(new SystemSettings
                     {

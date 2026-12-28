@@ -1,98 +1,104 @@
 <Window x:Class="KicsitLibrary.Desktop.Views.CreateAccountWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:KicsitLibrary.Desktop.Views"
-        mc:Ignorable="d"
-        Title="Create Account" Height="650" MinHeight="600" Width="450" MinWidth="400"
-        WindowStartupLocation="CenterOwner" WindowStyle="None" AllowsTransparency="True" Background="Transparent" MouseLeftButtonDown="Window_MouseLeftButtonDown">
-    
-    <Border Background="{StaticResource BgBrush}" CornerRadius="16" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
-        <Border.Effect>
-            <DropShadowEffect Color="#000000" Opacity="0.2" BlurRadius="25" ShadowDepth="5" Direction="270" />
-        </Border.Effect>
-        
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="120"/> 
-                <RowDefinition Height="*"/>   
-            </Grid.RowDefinitions>
-
-            <!-- Header Panel -->
-            <Border Grid.Row="0" CornerRadius="15,15,0,0">
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#0F766E" Offset="0.0"/>
-                        <GradientStop Color="#115E59" Offset="1.0"/>
-                    </LinearGradientBrush>
-                </Border.Background>
+        xmlns:local="clr-namespace:KicsitLibrary.Desktop"
+        xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers"
+        Title="Create Account" Width="760" Height="720" MinWidth="600" MinHeight="480"
+        ResizeMode="CanResize" Style="{StaticResource AppWindowStyle}"
+        helpers:DialogBehavior.CloseWithViewModel="True">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="Create Account" Style="{StaticResource TitleTextStyle}"/>
+            <TextBlock Text="An administrator checks every request. You can sign in after it is approved." Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,0"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel>
                 <Grid>
-                    <Button Content="✕" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16"
-                            Background="Transparent" BorderThickness="0" Foreground="#A0AEC0" 
-                            FontSize="18" FontWeight="Bold" Cursor="Hand" Click="CloseButton_Click" ToolTip="Close">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" Opacity="0.8"/>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
-
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="Create Account" Foreground="White" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"/>
-                        <TextBlock Text="Request access to the library system" Foreground="#99F6E4" FontSize="12" Margin="0,3,0,0" HorizontalAlignment="Center" Opacity="0.9"/>
-                    </StackPanel>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Full name">
+                        <TextBox Text="{Binding FullName, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="As on your ID card" MaxLength="100"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Username" Margin="0,0,0,12">
+                        <TextBox Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="4 or more letters or numbers" MaxLength="50"/>
+                    </HeaderedContentControl>
                 </Grid>
-            </Border>
-
-            <!-- Form Area -->
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="35,25,35,25">
-                    
-                    <TextBlock Text="Role Type" Foreground="{StaticResource TextDarkBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" Margin="0,0,0,12" Height="38"/>
-
-                    <TextBlock Text="Full Name" Foreground="{StaticResource TextDarkBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <TextBox Text="{Binding FullName, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StyledTextBox}" Margin="0,0,0,12" ToolTip="Enter your full legal name."/>
-
-                    <TextBlock Text="Username" Foreground="{StaticResource TextDarkBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <TextBox Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StyledTextBox}" Margin="0,0,0,12" ToolTip="Enter a unique username."/>
-
-                    <TextBlock Text="Email Address" Foreground="{StaticResource TextDarkBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StyledTextBox}" Margin="0,0,0,12" ToolTip="Enter your primary email address."/>
-
-                    <TextBlock Text="Phone Number (Optional)" Foreground="{StaticResource TextDarkBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <TextBox Text="{Binding PhoneNumber, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StyledTextBox}" Margin="0,0,0,12" ToolTip="Enter your phone number."/>
-
-                    <TextBlock Text="Registration / Personnel ID (Optional)" Foreground="{StaticResource TextDarkBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <TextBox Text="{Binding LinkedId, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource StyledTextBox}" Margin="0,0,0,12" ToolTip="If you are a student or staff, enter your ID."/>
-
-                    <TextBlock Text="Password" Foreground="{StaticResource TextDarkBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <PasswordBox x:Name="PasswordInput" Margin="0,0,0,12" ToolTip="Create a strong password."/>
-
-                    <TextBlock Text="Confirm Password" Foreground="{StaticResource TextDarkBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <PasswordBox x:Name="ConfirmPasswordInput" Margin="0,0,0,16" ToolTip="Re-enter your password."/>
-
-                    <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource DangerBrush}" FontSize="12" FontWeight="SemiBold" 
-                               HorizontalAlignment="Center" Margin="0,0,0,12" TextWrapping="Wrap"/>
-                    
-                    <TextBlock Text="{Binding SuccessMessage}" Foreground="{StaticResource SuccessBrush}" FontSize="12" FontWeight="SemiBold" 
-                               HorizontalAlignment="Center" Margin="0,0,0,12" TextWrapping="Wrap"/>
-
-                    <Button Style="{StaticResource PrimaryButton}" Content="Submit Request" Height="42" FontSize="14"
-                            Click="Submit_Click" Margin="0,0,0,10">
-                        <Button.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                <GradientStop Color="#0F766E" Offset="0.0"/>
-                                <GradientStop Color="#115E59" Offset="1.0"/>
-                            </LinearGradientBrush>
-                        </Button.Background>
-                    </Button>
-
-                    <ProgressBar Height="4" IsIndeterminate="True" Background="Transparent" Foreground="{StaticResource AccentBrush}"
-                                 Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" Margin="0,5,0,0"/>
-                </StackPanel>
-            </ScrollViewer>
-        </Grid>
-    </Border>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Email">
+                        <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="name@example.com" MaxLength="150"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Phone number" Margin="0,0,0,12">
+                        <TextBox Text="{Binding PhoneNumber, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="03001234567" MaxLength="20"/>
+                    </HeaderedContentControl>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Account type">
+                        <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="{Binding MemberNumberLabel}" Margin="0,0,0,12" Visibility="{Binding NeedsMemberNumber, Converter={local:BooleanToVisibilityConverter}}">
+                        <TextBox Text="{Binding MemberNumber, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="{Binding MemberNumberHint}"/>
+                    </HeaderedContentControl>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Program" Visibility="{Binding IsStudent, Converter={local:BooleanToVisibilityConverter}}">
+                        <ComboBox helpers:Hint.Text="Select" ItemsSource="{Binding Programs}" SelectedItem="{Binding SelectedProgram}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Department" Visibility="{Binding NeedsDepartment, Converter={local:BooleanToVisibilityConverter}}" Margin="0,0,0,12">
+                        <ComboBox helpers:Hint.Text="Select" ItemsSource="{Binding Departments}" SelectedItem="{Binding SelectedDepartment}"/>
+                    </HeaderedContentControl>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="{Binding CnicLabel}">
+                        <TextBox Text="{Binding Cnic, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="12345-1234567-1" MaxLength="15"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Remarks" Margin="0,0,0,12">
+                        <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Anything the administrator should know" MaxLength="500"/>
+                    </HeaderedContentControl>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Password">
+                        <PasswordBox helpers:PasswordHelper.BoundPassword="{Binding Password, Mode=TwoWay}"/>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Confirm password" Margin="0,0,0,12">
+                        <PasswordBox helpers:PasswordHelper.BoundPassword="{Binding ConfirmPassword, Mode=TwoWay}"/>
+                    </HeaderedContentControl>
+                </Grid>
+                <TextBlock Text="Use at least 8 characters with a capital letter, a small letter and a number." Style="{StaticResource HelpTextStyle}" Margin="0,0,0,8"/>
+            </StackPanel>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+            <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ValidationMessageStyle}" Margin="0,0,0,8"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Send Request" Command="{Binding SubmitCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" IsDefault="True"/>
+                <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0" IsCancel="True"/>
+            </StackPanel>
+        </StackPanel>
+    </Grid>
 </Window>

@@ -62,13 +62,13 @@ public sealed class ActivityLogBrowserService : IActivityLogBrowserService
             query = query.Where(item => item.CreatedAt < filter.ToDate.Value.Date.AddDays(1).ToUniversalTime());
         if (!string.IsNullOrWhiteSpace(filter.SearchText))
         {
-            var search = filter.SearchText.Trim();
+            var search = filter.SearchText.Trim().ToLowerInvariant();
             query = query.Where(item =>
-                item.Action.Contains(search) ||
-                item.Detail.Contains(search) ||
+                item.Action.ToLower().Contains(search) ||
+                item.Detail.ToLower().Contains(search) ||
                 (item.User != null &&
-                    (item.User.Username.Contains(search) ||
-                     item.User.FullName.Contains(search))));
+                    (item.User.Username.ToLower().Contains(search) ||
+                     item.User.FullName.ToLower().Contains(search))));
         }
 
         var candidates = await query

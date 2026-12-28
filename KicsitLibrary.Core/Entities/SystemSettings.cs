@@ -40,6 +40,12 @@ namespace KicsitLibrary.Core.Entities
         public int? UpdatedByUserId { get; set; }
         public virtual User? UpdatedByUser { get; set; }
 
+        /// <summary>
+        /// True for settings that hold credentials. These are encrypted at rest and must be masked in the UI,
+        /// in exports and in logs.
+        /// </summary>
+        public static bool IsSensitive(string key) => IsSensitiveKey(key);
+
         private static bool IsSensitiveKey(string key)
         {
             if (string.IsNullOrEmpty(key)) return false;

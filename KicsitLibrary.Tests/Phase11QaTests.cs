@@ -432,7 +432,9 @@ namespace KicsitLibrary.Tests
 
             var fine = await database.Context.Fines.FirstOrDefaultAsync(f => f.IssueRecordId == issue.Id);
             Assert.NotNull(fine);
-            Assert.Equal(FineStatus.Partial, fine.PaymentStatus);
+            // Nothing was collected, so the fine is unpaid rather than partly paid.
+            Assert.Equal(FineStatus.Unpaid, fine.PaymentStatus);
+            Assert.Equal(0, fine.PaidAmount);
             Assert.Equal(50, fine.RemainingAmount);
         }
 

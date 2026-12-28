@@ -97,6 +97,26 @@ namespace KicsitLibrary.Tests
         }
 
         [Fact]
+        public async Task BookMetadataService_TellsAnOutageFromAnUnknownBook()
+        {
+            var offline = new BookMetadataService(new HttpClient(new FakeHttpMessageHandler(_ => throw new HttpRequestException("offline"))));
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => offline.FetchByIsbnAsync("9780131103627"));
+            Assert.Contains("did not answer", error.Message);
+
+            // Google is over its daily limit, and Open Library does not know the book.
+            var asked = new List<string>();
+            var unknown = new BookMetadataService(new HttpClient(new FakeHttpMessageHandler(request =>
+            {
+                asked.Add(request.RequestUri!.Query);
+                return request.RequestUri.Host.Contains("googleapis.com")
+                    ? new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
+            })));
+            Assert.Null(await unknown.FetchByIsbnAsync("0-8044-2957-x"));
+            Assert.All(asked, query => Assert.Contains("080442957X", query));
+        }
+
+        [Fact]
         public async Task BookMetadataService_FallsBackToOpenLibrary()
         {
             var openLibraryJson = @"{

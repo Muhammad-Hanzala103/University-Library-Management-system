@@ -4,6 +4,8 @@ using System.Threading.Tasks;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
 
+using KicsitLibrary.Core.Models;
+
 namespace KicsitLibrary.Core.Interfaces
 {
     public interface IConsumerService
@@ -23,6 +25,8 @@ namespace KicsitLibrary.Core.Interfaces
         Task<Student?> GetStudentByRegistrationNumberAsync(string registrationNumber);
         Task AddStudentAsync(Student student);
         Task UpdateStudentAsync(Student student);
+        /// <summary>Moves every active student to the next semester. With checkOnly nothing is saved.</summary>
+        Task<SemesterPromotion> PromoteSemestersAsync(int userId, bool checkOnly);
         Task DeleteStudentAsync(int id, string reason, int userId);
         Task<bool> IsStudentRegistrationNumberDuplicateAsync(string regNum, int? excludeId = null);
         Task<bool> IsStudentCNICDuplicateAsync(string cnic, int? excludeId = null);

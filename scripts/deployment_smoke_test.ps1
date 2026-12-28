@@ -1,7 +1,13 @@
 param(
     [string]$Configuration = "Release",
     [string]$Runtime = "win-x64",
-    [string]$PublishDirectory = "artifacts/deployment-smoke/publish"
+    [string]$PublishDirectory = "artifacts/deployment-smoke/publish",
+
+    # Includes .NET, so the target computer needs no installation. The folder is larger.
+    [switch]$SelfContained,
+
+    # Also writes the publish folder as one ZIP file next to it.
+    [switch]$Zip
 )
 
 $ErrorActionPreference = "Stop"
@@ -63,7 +69,7 @@ try {
         dotnet publish KicsitLibrary.Desktop/KicsitLibrary.Desktop.csproj `
             -c $Configuration `
             -r $Runtime `
-            --self-contained false `
+            --self-contained $($SelfContained.IsPresent.ToString().ToLowerInvariant()) `
             -o $publishPath
     }
 
@@ -104,6 +110,12 @@ try {
         throw "Stray development database KicsitLibrary.db was accidentally copied to publish folder!"
     }
     Write-Host "  [PASS] No stray development database found in publish folder."
+
+    if ($Zip) {
+        $zipPath = "$publishPath.zip"
+        Compress-Archive -Path (Join-Path $publishPath "*") -DestinationPath $zipPath -Force
+        Write-Host "  [PASS] ZIP file written: $zipPath"
+    }
 
     Write-Host ""
     Write-Host "Deployment smoke test completed successfully."

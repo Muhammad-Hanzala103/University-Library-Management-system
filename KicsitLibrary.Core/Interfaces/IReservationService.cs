@@ -37,6 +37,14 @@ public interface IReservationService
         DateTime? asOfUtc = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Holds free copies for waiting members. Returns the number of copies held.</summary>
+    Task<int> ProcessQueuesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Sends or resends the pickup email of a ready reservation.</summary>
+    Task<ReservationActionResult> NotifyMemberAsync(
+        int reservationId,
+        CancellationToken cancellationToken = default);
+
     Task<ReservationAvailabilityResult> MarkReservationAvailableAsync(
         int bookMasterId,
         CancellationToken cancellationToken = default);

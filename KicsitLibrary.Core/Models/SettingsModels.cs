@@ -27,6 +27,9 @@ namespace KicsitLibrary.Core.Models
         public string DefaultValue { get; set; } = string.Empty;
         public string DataType { get; set; } = "String"; // String, Integer, Boolean, Decimal
         public bool IsSensitive { get; set; }
+
+        /// <summary>True when a value is stored. For credentials this is the only information exposed.</summary>
+        public bool HasValue { get; set; }
         public bool IsEditable { get; set; } = true;
         public bool RequiresRestart { get; set; }
         public string? ValidationMessage { get; set; }

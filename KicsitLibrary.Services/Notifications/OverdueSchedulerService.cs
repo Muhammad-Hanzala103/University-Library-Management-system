@@ -197,7 +197,10 @@ namespace KicsitLibrary.Services.Notifications
 
                 result.Succeeded = result.FailedCount == 0;
                 result.FinishedAt = DateTime.UtcNow;
-                result.Message = BuildSummary(result, settings.SendPendingEmails && allowAutomaticEmail);
+                result.Message = allowAutomaticEmail
+                    ? BuildSummary(result, settings.SendPendingEmails)
+                    : $"Checked {result.ProcessedCount} overdue loan(s) and queued {result.CreatedCount} reminder(s). " +
+                      $"Skipped {result.SkippedCount}, failed {result.FailedCount}.";
                 if (!result.Succeeded)
                 {
                     result.FailureReason =

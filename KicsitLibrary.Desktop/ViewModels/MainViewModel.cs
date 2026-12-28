@@ -1,377 +1,257 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
-using Microsoft.Extensions.DependencyInjection;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Interfaces;
-using KicsitLibrary.Desktop.Views;
+using KicsitLibrary.Core.Models;
+using KicsitLibrary.Data;
+using KicsitLibrary.Desktop.Helpers;
+using KicsitLibrary.Desktop.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
+    public sealed partial class NavigationItemViewModel(NavigationEntry entry) : ObservableObject
+    {
+        public NavigationEntry Entry { get; } = entry;
+        public string Name => Entry.Name;
+        public string Glyph => Entry.Glyph;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(SelectionState))]
+        private bool _isSelected;
+
+        /// <summary>Read by the sidebar button style.</summary>
+        public string SelectionState => IsSelected ? "Selected" : string.Empty;
+    }
+
+    public sealed partial class NavigationGroupViewModel(string title, IEnumerable<NavigationItemViewModel> items) : ObservableObject
+    {
+        public string Title { get; } = title;
+        public IReadOnlyList<NavigationItemViewModel> Items { get; } = items.ToList();
+
+        [ObservableProperty] private bool _isExpanded = true;
+
+        [RelayCommand]
+        private void Toggle() => IsExpanded = !IsExpanded;
+    }
+
     public partial class MainViewModel : ObservableObject
     {
         private readonly INavigationService _navigationService;
         private readonly IAuthenticationService _authService;
         private readonly IHintService _hintService;
+        private readonly IServiceScopeFactory _scopeFactory;
+        private readonly ICatalogDialogService _catalogDialogService;
+        private readonly ISessionService _sessionService;
+        private readonly IPasswordHasher _passwordHasher;
         private IServiceScope? _currentScope;
 
-        [ObservableProperty]
-        private object? _currentView;
+        /// <summary>Raised after sign out. The application then closes this session's window.</summary>
+        public event Action? SignedOut;
 
-        [ObservableProperty]
-        private string _title = "Dashboard";
+        public ObservableCollection<NavigationGroupViewModel> NavigationGroups { get; } = [];
+        public UiPreferences Preferences => UiPreferences.Current;
+        public FinancialYearSelector FinancialYear => FinancialYearSelector.Current;
 
-        [ObservableProperty]
-        private bool _isSidebarExpanded = true;
+        [ObservableProperty] private object? _currentView;
+        [ObservableProperty] private string _title = string.Empty;
+        [ObservableProperty] private bool _isSidebarExpanded = true;
+        [ObservableProperty] private string _currentUserName = string.Empty;
+        [ObservableProperty] private string _currentUserRole = string.Empty;
+        [ObservableProperty] private string _currentUserInitial = string.Empty;
+        [ObservableProperty] private string _noticeMessage = string.Empty;
 
-        [RelayCommand]
-        private void ToggleSidebar() => IsSidebarExpanded = !IsSidebarExpanded;
+        public MainViewModel(
+            INavigationService navigationService,
+            IAuthenticationService authService,
+            IHintService hintService,
+            IServiceScopeFactory scopeFactory,
+            ICatalogDialogService catalogDialogService,
+            ISessionService sessionService,
+            IPasswordHasher passwordHasher)
+        {
+            _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
+            _authService = authService ?? throw new ArgumentNullException(nameof(authService));
+            _hintService = hintService ?? throw new ArgumentNullException(nameof(hintService));
+            _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
+            _catalogDialogService = catalogDialogService ?? throw new ArgumentNullException(nameof(catalogDialogService));
+            _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
 
-        [ObservableProperty]
-        private string _currentUserName = "Administrator";
+            _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
 
-        [ObservableProperty]
-        private string _currentUserRole = "Super Admin";
+            _navigationService.NavigationChanged += OnNavigationChanged;
+            _navigationService.NavigationDenied += OnNavigationDenied;
+            FinancialYear.YearChanged += OnFinancialYearChanged;
+        }
 
         public bool ShowHelpfulHints
         {
             get => _hintService.ShowHelpfulHints;
             set
             {
-                if (_hintService.ShowHelpfulHints == value)
+                if (_hintService.ShowHelpfulHints != value)
                 {
-                    return;
+                    _hintService.ShowHelpfulHints = value;
+                    OnPropertyChanged();
                 }
-
-                _hintService.ShowHelpfulHints = value;
-                OnPropertyChanged();
             }
         }
 
-        public MainViewModel(
-            INavigationService navigationService,
-            IAuthenticationService authService,
-            IHintService hintService)
+        /// <summary>Builds the sidebar for the signed in user and opens the first page.</summary>
+        public async Task StartSessionAsync()
         {
-            _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
-            _authService = authService ?? throw new ArgumentNullException(nameof(authService));
-            _hintService = hintService ?? throw new ArgumentNullException(nameof(hintService));
+            var user = _authService.CurrentUser ?? throw new InvalidOperationException("Sign in is required.");
+            CurrentUserName = user.FullName;
+            CurrentUserRole = user.UserRoles.Select(item => item.Role?.Name).FirstOrDefault(name => name != null) ?? "No role assigned";
+            CurrentUserInitial = string.IsNullOrWhiteSpace(user.FullName) ? "?" : user.FullName.Trim()[..1].ToUpperInvariant();
+            NoticeMessage = string.Empty;
+            IsSidebarExpanded = !UiPreferences.Current.IsSidebarCompact;
+            OnPropertyChanged(nameof(ShowHelpfulHints));
 
-            _navigationService.NavigationChanged += OnNavigationChanged;
-
-            LoadUserDetails();
-
-            Title = _navigationService.CurrentViewName;
-            
-            // Force load the initial dashboard view
-            OnNavigationChanged("Dashboard");
-        }
-
-        private void LoadUserDetails()
-        {
-            if (_authService.CurrentUser != null)
+            var isMember = user.UserRoles.All(item => RoleNames.IsMember(item.Role?.Name));
+            var allowed = new List<NavigationEntry>();
+            using (var scope = _scopeFactory.CreateScope())
             {
-                CurrentUserName = _authService.CurrentUser.FullName;
-                
-                var userRole = _authService.CurrentUser.UserRoles.FirstOrDefault();
-                CurrentUserRole = userRole?.Role?.Name ?? "Read Only Viewer";
+                var permissions = scope.ServiceProvider.GetRequiredService<IPermissionService>();
+                foreach (var entry in NavigationCatalog.Entries)
+                {
+                    if ((entry.IsForMembersOnly && !isMember) || (entry.IsForStaffOnly && isMember))
+                    {
+                        continue;
+                    }
+
+                    if (entry.Permissions.Length == 0 || await permissions.HasAnyAsync(entry.Permissions))
+                    {
+                        allowed.Add(entry);
+                    }
+                }
+            }
+
+            NavigationGroups.Clear();
+            foreach (var group in allowed.GroupBy(entry => entry.Group))
+            {
+                NavigationGroups.Add(new NavigationGroupViewModel(
+                    group.Key,
+                    group.Select(entry => new NavigationItemViewModel(entry))));
+            }
+
+            _navigationService.SetAllowedViews(
+                allowed.Where(entry => entry.ViewModelType != null).Select(entry => entry.Name));
+            _navigationService.NavigateTo(isMember ? ViewNames.MyAccount : ViewNames.Dashboard);
+            if (DbSeeder.HasInitialPassword(user, _passwordHasher))
+            {
+                NoticeMessage = "This account still has its initial password. Select your name at the bottom left to change it.";
             }
         }
 
-        private void OnNavigationChanged(string viewName)
+        private void EndSession()
         {
-            Title = viewName;
-            
+            CurrentView = null;
             _currentScope?.Dispose();
             _currentScope = null;
-            
-            switch (viewName)
-            {
-                case "Dashboard":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<DashboardViewModel>();
-                    break;
-                case "Book Catalog":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<BookCatalogViewModel>();
-                    break;
-                case "Students":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<StudentsManagementViewModel>();
-                    break;
-                case "Faculty and Staff":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<FacultyStaffManagementViewModel>();
-                    break;
-                case "Visits":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<VisitRecordsViewModel>();
-                    break;
-                case "Issue Material":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<IssueMaterialViewModel>();
-                    break;
-                case "Receive Material":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<ReceiveMaterialViewModel>();
-                    break;
-                case "Fines":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<FinesManagementViewModel>();
-                    break;
-                case "Overdue Reminders":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<OverdueRemindersViewModel>();
-                    break;
-                case "Notifications":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<NotificationCenterViewModel>();
-                    break;
-                case "Reports":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<ReportsDashboardViewModel>();
-                    break;
-                case "Library Clearance":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<ClearanceDashboardViewModel>();
-                    break;
-                case "Reservations":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<ReservationManagementViewModel>();
-                    if (CurrentView is ReservationManagementViewModel reservations)
-                        _ = reservations.RefreshAsync();
-                    break;
-                case "Activity Logs":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<ActivityLogsViewModel>();
-                    if (CurrentView is ActivityLogsViewModel activityLogs)
-                        _ = activityLogs.RefreshAsync();
-                    break;
-                case "Audit Records":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<AuditRecordsViewModel>();
-                    if (CurrentView is AuditRecordsViewModel auditRecords)
-                    {
-                        auditRecords.FinancialYear = Helpers.FinancialYearState.SelectedYear;
-                        _ = auditRecords.RefreshAsync();
-                    }
-                    break;
-                case "Inventory":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<InventoryManagementViewModel>();
-                    if (CurrentView is InventoryManagementViewModel inventory) _ = inventory.RefreshAsync();
-                    break;
-                case "Stock Verification":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<StockVerificationViewModel>();
-                    if (CurrentView is StockVerificationViewModel stock) _ = stock.RefreshAsync();
-                    break;
-                case "Backup":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<BackupManagementViewModel>();
-                    if (CurrentView is BackupManagementViewModel backups) _ = backups.RefreshAsync();
-                    break;
-                case "Restore":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<RestoreManagementViewModel>();
-                    if (CurrentView is RestoreManagementViewModel restores) _ = restores.RefreshAsync();
-                    break;
-                case "Documents":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<DocumentManagementViewModel>();
-                    if (CurrentView is DocumentManagementViewModel documents) _ = documents.RefreshAsync();
-                    break;
-                case "Settings":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<SettingsManagementViewModel>();
-                    if (CurrentView is SettingsManagementViewModel settings) _ = settings.InitializeAsync();
-                    break;
-                case "Account Requests":
-                    _currentScope = App.AppHost?.Services.CreateScope();
-                    CurrentView = _currentScope?.ServiceProvider.GetService<UserManagementViewModel>();
-                    break;
-                default:
-                    CurrentView = null;
-                    break;
-            }
+            NavigationGroups.Clear();
+            _navigationService.SetAllowedViews([]);
         }
 
-        [RelayCommand]
-        private void NavigateToDashboard() => _navigationService.NavigateTo("Dashboard");
+        private void OnNavigationDenied(string viewName) =>
+            NoticeMessage = $"Your account does not have access to {viewName}.";
 
-        [RelayCommand]
-        private void NavigateToCatalog() => _navigationService.NavigateTo("Book Catalog");
-
-        [RelayCommand]
-        private void NavigateToIssue() => _navigationService.NavigateTo("Issue Material");
-
-        [RelayCommand]
-        private void NavigateToReceive() => _navigationService.NavigateTo("Receive Material");
-
-        [RelayCommand]
-        private void NavigateToFines() => _navigationService.NavigateTo("Fines");
-
-        [RelayCommand]
-        private void NavigateToOverdue() => _navigationService.NavigateTo("Overdue Reminders");
-
-        [RelayCommand]
-        private void NavigateToNotifications() => _navigationService.NavigateTo("Notifications");
-
-        [RelayCommand]
-        private void NavigateToStudents() => _navigationService.NavigateTo("Students");
-
-        [RelayCommand]
-        private void NavigateToFaculty() => _navigationService.NavigateTo("Faculty and Staff");
-
-        [RelayCommand]
-        private void NavigateToVisits() => _navigationService.NavigateTo("Visits");
-
-        [RelayCommand]
-        private void NavigateToAudit() => _navigationService.NavigateTo("Audit Records");
-
-        [RelayCommand]
-        private void NavigateToActivityLogs() => _navigationService.NavigateTo("Activity Logs");
-
-        [RelayCommand]
-        private void NavigateToInventory() => _navigationService.NavigateTo("Inventory");
-
-        [RelayCommand]
-        private void NavigateToStockVerification() => _navigationService.NavigateTo("Stock Verification");
-
-        [RelayCommand]
-        private void NavigateToBackups() => _navigationService.NavigateTo("Backup");
-
-        [RelayCommand]
-        private void NavigateToRestores() => _navigationService.NavigateTo("Restore");
-
-        [RelayCommand]
-        private void NavigateToDocuments() => _navigationService.NavigateTo("Documents");
-
-        [RelayCommand]
-        private void NavigateToReports() => _navigationService.NavigateTo("Reports");
-
-        [RelayCommand]
-        private void NavigateToClearance() => _navigationService.NavigateTo("Library Clearance");
-
-        [RelayCommand]
-        private void NavigateToReservations() => _navigationService.NavigateTo("Reservations");
-
-        [RelayCommand]
-        private void NavigateToSettings() => _navigationService.NavigateTo("Settings");
-
-        [RelayCommand]
-        private void NavigateToAccountRequests() => _navigationService.NavigateTo("Account Requests");
-
-        [RelayCommand]
-        private void ChangePassword()
+        private void OnNavigationChanged(string viewName, object? parameter)
         {
-            var activeWindow = App.Current.MainWindow;
-            var changePasswordWindow = App.AppHost?.Services.GetRequiredService<ChangePasswordWindow>();
-            if (changePasswordWindow != null)
+            var entry = NavigationCatalog.Entries.First(item => item.Name == viewName && item.ViewModelType != null);
+            Title = viewName;
+            NoticeMessage = string.Empty;
+            foreach (var item in NavigationGroups.SelectMany(group => group.Items))
             {
-                changePasswordWindow.Owner = activeWindow;
-                changePasswordWindow.ShowDialog();
+                item.IsSelected = item.Entry == entry;
+            }
+
+            // Every page owns one scope, so its database context lives exactly as long as the page.
+            var previousScope = _currentScope;
+            _currentScope = _scopeFactory.CreateScope();
+            var viewModel = _currentScope.ServiceProvider.GetRequiredService(entry.ViewModelType!);
+            CurrentView = viewModel;
+            previousScope?.Dispose();
+            if (viewModel is INavigationTarget target)
+            {
+                _ = OpenAsync(target, viewName, parameter);
             }
         }
+
+        private async Task OpenAsync(INavigationTarget target, string viewName, object? parameter)
+        {
+            try
+            {
+                await target.OnNavigatedToAsync(parameter ?? viewName);
+            }
+            catch (Exception ex)
+            {
+                // A page that was already left has nothing to report.
+                if (ReferenceEquals(CurrentView, target))
+                {
+                    NoticeMessage = $"{viewName} could not be loaded completely. {ex.Message}";
+                }
+            }
+        }
+
+        [RelayCommand]
+        private void ToggleSidebar() => IsSidebarExpanded = !IsSidebarExpanded;
+
+        [RelayCommand]
+        private void DismissNotice() => NoticeMessage = string.Empty;
+
+        [RelayCommand]
+        private async Task OpenAsync(NavigationItemViewModel item)
+        {
+            if (item.Entry.DialogKey == null)
+            {
+                _navigationService.NavigateTo(item.Name);
+                return;
+            }
+
+            if (!await _catalogDialogService.ShowAsync(item.Entry.DialogKey))
+            {
+                return;
+            }
+
+            if (CurrentView is BookCatalogViewModel catalog)
+            {
+                await catalog.RefreshAsync();
+            }
+            else if (item.Entry.DialogKey == NavigationCatalog.AddMaterialDialog)
+            {
+                // Show the new title where its copies are added.
+                _navigationService.NavigateTo(ViewNames.BookCatalog);
+            }
+        }
+
+        [RelayCommand]
+        private void OpenAccountSecurity() => _sessionService.ShowAccountSecurity();
 
         [RelayCommand]
         private async Task LogoutAsync()
         {
             await _authService.LogoutAsync();
-            
-            var loginWindow = App.AppHost?.Services.GetRequiredService<LoginWindow>();
-            var activeWindow = App.Current.MainWindow;
-            
-            if (activeWindow != null && loginWindow != null)
-            {
-                activeWindow.Hide();
-
-                if (loginWindow.ShowDialog() == true)
-                {
-                    LoadUserDetails();
-                    _navigationService.NavigateTo("Dashboard");
-                    activeWindow.Show();
-                }
-                else
-                {
-                    App.Current.Shutdown();
-                }
-            }
+            EndSession();
+            SignedOut?.Invoke();
         }
 
-        public bool IsCurrentFinancialYear
+        private void OnFinancialYearChanged(string financialYear)
         {
-            get => Helpers.FinancialYearState.IsCurrentYear;
-            set
+            if (CurrentView is IFinancialYearAware page)
             {
-                if (Helpers.FinancialYearState.IsCurrentYear == value) return;
-                Helpers.FinancialYearState.IsCurrentYear = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(IsCustomFinancialYear));
-                OnPropertyChanged(nameof(ActiveFinancialYear));
-                TriggerCurrentViewRefresh();
+                _ = page.ApplyFinancialYearAsync(financialYear);
             }
         }
+    }
 
-        public bool IsCustomFinancialYear
-        {
-            get => !Helpers.FinancialYearState.IsCurrentYear;
-            set
-            {
-                if (Helpers.FinancialYearState.IsCurrentYear == !value) return;
-                Helpers.FinancialYearState.IsCurrentYear = !value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(IsCurrentFinancialYear));
-                OnPropertyChanged(nameof(ActiveFinancialYear));
-                TriggerCurrentViewRefresh();
-            }
-        }
-
-        public string ActiveFinancialYear
-        {
-            get => Helpers.FinancialYearState.SelectedYear;
-            set
-            {
-                if (Helpers.FinancialYearState.SelectedYear == value) return;
-                Helpers.FinancialYearState.SelectedYear = value;
-                OnPropertyChanged();
-                TriggerCurrentViewRefresh();
-            }
-        }
-
-        public System.Collections.ObjectModel.ObservableCollection<string> AvailableFinancialYears { get; } = new()
-        {
-            "2023-2024",
-            "2024-2025",
-            "2025-2026",
-            "2026-2027",
-            "2027-2028"
-        };
-
-        private void TriggerCurrentViewRefresh()
-        {
-            if (CurrentView is AuditRecordsViewModel auditVM)
-            {
-                auditVM.FinancialYear = Helpers.FinancialYearState.SelectedYear;
-                if (auditVM.RefreshCommand.CanExecute(null))
-                {
-                    auditVM.RefreshCommand.Execute(null);
-                }
-            }
-            else if (CurrentView is ReportsDashboardViewModel reportsVM)
-            {
-                foreach (var input in reportsVM.FilterInputs)
-                {
-                    if (input.Definition.Key == "FinancialYear")
-                    {
-                        input.TextValue = Helpers.FinancialYearState.SelectedYear;
-                    }
-                }
-                if (reportsVM.RefreshPreviewCommand.CanExecute(null))
-                {
-                    reportsVM.RefreshPreviewCommand.Execute(null);
-                }
-            }
-        }
+    /// <summary>Implemented by pages whose data follows the selected financial year.</summary>
+    public interface IFinancialYearAware
+    {
+        Task ApplyFinancialYearAsync(string financialYear);
     }
 }

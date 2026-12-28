@@ -4,6 +4,7 @@ using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
 
@@ -37,6 +38,7 @@ namespace KicsitLibrary.Data
         public DbSet<ReceiveRecord> ReceiveRecords => Set<ReceiveRecord>();
         public DbSet<Reservation> Reservations => Set<Reservation>();
         public DbSet<Fine> Fines => Set<Fine>();
+        public DbSet<FinePayment> FinePayments => Set<FinePayment>();
         public DbSet<NotificationRecord> NotificationRecords => Set<NotificationRecord>();
         public DbSet<VisitRecord> VisitRecords => Set<VisitRecord>();
         public DbSet<VisitorFeedback> VisitorFeedbacks => Set<VisitorFeedback>();
@@ -59,6 +61,13 @@ namespace KicsitLibrary.Data
         public DbSet<NotificationQueue> NotificationQueues => Set<NotificationQueue>();
 
         public string CurrentTenantId { get; set; } = "default";
+
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        {
+            // Soft delete filters exist on every entity by design. The warning is noise in the log.
+            optionsBuilder.ConfigureWarnings(warnings => warnings.Ignore(
+                CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning));
+        }
 
         // 4. Global Query Filters for Soft Delete and Multi-Tenancy
         private LambdaExpression GetFilterExpression(Type type)
@@ -130,6 +139,24 @@ namespace KicsitLibrary.Data
             modelBuilder.Entity<User>().HasIndex(u => u.Username).IsUnique();
             modelBuilder.Entity<SystemSettings>().HasIndex(ss => ss.Key).IsUnique();
 
+            modelBuilder.Entity<User>().HasIndex(u => u.Email);
+            modelBuilder.Entity<User>().HasIndex(u => u.AccountStatus);
+
+            // Operational search and queue indexes
+            modelBuilder.Entity<Student>().HasIndex(s => s.Name);
+            modelBuilder.Entity<Student>().HasIndex(s => s.CNIC);
+            modelBuilder.Entity<Student>().HasIndex(s => s.Email);
+            modelBuilder.Entity<FacultyStaff>().HasIndex(fs => fs.Name);
+            modelBuilder.Entity<BookCopy>().HasIndex(bc => bc.AvailabilityStatus);
+            modelBuilder.Entity<Reservation>().HasIndex(r => new { r.BookMasterId, r.Status, r.ReservationDate });
+            modelBuilder.Entity<Reservation>().HasIndex(r => r.ReservationNumber);
+            modelBuilder.Entity<Fine>().HasIndex(f => f.PaymentStatus);
+            modelBuilder.Entity<Fine>().HasIndex(f => f.FineRecordNumber);
+            modelBuilder.Entity<FinePayment>().HasIndex(fp => fp.ReceiptNumber).IsUnique();
+            modelBuilder.Entity<FinePayment>().HasIndex(fp => fp.PaidAt);
+            modelBuilder.Entity<NotificationRecord>().HasIndex(nr => new { nr.Channel, nr.Status });
+            modelBuilder.Entity<ActivityLog>().HasIndex(al => al.CreatedAt);
+
             // Extra Lookups Indexes
             modelBuilder.Entity<Author>().HasIndex(a => a.Name);
             modelBuilder.Entity<Publisher>().HasIndex(p => p.Name);
@@ -159,6 +186,10 @@ namespace KicsitLibrary.Data
 
             modelBuilder.Entity<BookMaster>()
                 .Property(bm => bm.Status)
+                .HasConversion<string>();
+
+            modelBuilder.Entity<BookMaster>()
+                .Property(bm => bm.MaterialType)
                 .HasConversion<string>();
 
             modelBuilder.Entity<Student>()
@@ -268,6 +299,12 @@ namespace KicsitLibrary.Data
                 .HasOne(f => f.FacultyStaff)
                 .WithMany(fs => fs.Fines)
                 .HasForeignKey(f => f.FacultyStaffId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<FinePayment>()
+                .HasOne(fp => fp.Fine)
+                .WithMany(f => f.Payments)
+                .HasForeignKey(fp => fp.FineId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<Reservation>()

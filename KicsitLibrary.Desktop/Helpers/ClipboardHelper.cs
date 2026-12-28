@@ -2,6 +2,9 @@ using System;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace KicsitLibrary.Desktop.Helpers
 {
@@ -21,23 +24,23 @@ namespace KicsitLibrary.Desktop.Helpers
         {
             if (d is UIElement element)
             {
-                element.PreviewMouseDown -= Element_PreviewMouseDown;
+                element.PreviewMouseLeftButtonUp -= OnClicked;
                 if ((bool)e.NewValue)
                 {
-                    element.PreviewMouseDown += Element_PreviewMouseDown;
+                    element.PreviewMouseLeftButtonUp += OnClicked;
                     if (d is FrameworkElement fe)
                     {
                         fe.Cursor = Cursors.Hand;
                         if (string.IsNullOrEmpty(fe.ToolTip as string))
                         {
-                            fe.ToolTip = "Click to copy to clipboard";
+                            fe.ToolTip = "Click to copy";
                         }
                     }
                 }
             }
         }
 
-        private static void Element_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        private static void OnClicked(object sender, MouseButtonEventArgs e)
         {
             string? textToCopy = null;
             if (sender is TextBlock tb)
@@ -61,15 +64,46 @@ namespace KicsitLibrary.Desktop.Helpers
             {
                 try
                 {
-                    Clipboard.SetText(textToCopy);
-                    MessageBox.Show("Copied to clipboard", "Copied", MessageBoxButton.OK, MessageBoxImage.Information);
-                    e.Handled = true;
+                    Clipboard.SetText(textToCopy.Trim());
+                    ShowConfirmation((UIElement)sender);
                 }
                 catch
                 {
-                    // Do not crash if clipboard is unavailable
+                    // Another program can hold the clipboard for a moment. The person can click again.
                 }
             }
+        }
+
+        private static void ShowConfirmation(UIElement target)
+        {
+            var popup = new Popup
+            {
+                PlacementTarget = target,
+                Placement = PlacementMode.Top,
+                AllowsTransparency = true,
+                StaysOpen = true,
+                IsHitTestVisible = false,
+                Child = new Border
+                {
+                    Background = (Brush)Application.Current.Resources["DarkSurfaceBrush"],
+                    CornerRadius = new CornerRadius(4),
+                    Padding = new Thickness(10, 6, 10, 6),
+                    Child = new TextBlock
+                    {
+                        Text = "Copied",
+                        FontSize = 13,
+                        Foreground = (Brush)Application.Current.Resources["TextLightBrush"]
+                    }
+                }
+            };
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                popup.IsOpen = false;
+            };
+            popup.IsOpen = true;
+            timer.Start();
         }
     }
 }

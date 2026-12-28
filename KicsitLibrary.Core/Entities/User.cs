@@ -38,7 +38,27 @@ namespace KicsitLibrary.Core.Entities
         public string? PhoneNumber { get; set; }
         public string? AccountStatus { get; set; }
         public string? Role { get; set; }
+        // Legacy free text identifier written by earlier builds. New code uses MemberNumber and LinkedFacultyId.
         public string? LinkedFacultyStaffId { get; set; }
+        public int? LinkedFacultyId { get; set; }
+
+        // Account request details
+        public string? MemberNumber { get; set; }
+        public string? CNIC { get; set; }
+        public string? Program { get; set; }
+        public string? Department { get; set; }
+        public string? RequestRemarks { get; set; }
+
+        // Approval trail
+        public int? ApprovedByUserId { get; set; }
+        public System.DateTime? ApprovedAt { get; set; }
+        public string? ApprovalRemarks { get; set; }
+
+        // Sign in protection
+        public string? TwoFactorRecoveryCodes { get; set; }
+        public int FailedLoginCount { get; set; }
+        public System.DateTime? LockoutEndsAt { get; set; }
+        public int PasswordResetAttempts { get; set; }
 
         public virtual ICollection<UserRole> UserRoles { get; set; } = new List<UserRole>();
         public virtual ICollection<ActivityLog> ActivityLogs { get; set; } = new List<ActivityLog>();

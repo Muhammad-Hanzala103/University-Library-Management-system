@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Desktop.Services;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
@@ -12,6 +13,7 @@ namespace KicsitLibrary.Desktop.ViewModels
     {
         private readonly ICatalogService _catalogService;
         private readonly IAuthenticationService _authService;
+        private readonly IUserPromptService _promptService;
 
         [ObservableProperty]
         private ObservableCollection<Publisher> _publishers = new();
@@ -49,12 +51,16 @@ namespace KicsitLibrary.Desktop.ViewModels
         private bool _isBusy;
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(FormTitle))]
         private bool _isEditMode;
 
-        public PublisherViewModel(ICatalogService catalogService, IAuthenticationService authService)
+        public string FormTitle => IsEditMode ? "Edit publisher" : "New publisher";
+
+        public PublisherViewModel(ICatalogService catalogService, IAuthenticationService authService, IUserPromptService promptService)
         {
             _catalogService = catalogService ?? throw new ArgumentNullException(nameof(catalogService));
             _authService = authService ?? throw new ArgumentNullException(nameof(authService));
+            _promptService = promptService ?? throw new ArgumentNullException(nameof(promptService));
             _ = LoadPublishersAsync();
         }
 
@@ -187,8 +193,9 @@ namespace KicsitLibrary.Desktop.ViewModels
         private async Task DeleteAsync(Publisher? publisher)
         {
             if (publisher == null) return;
+            if (!_promptService.Confirm("Archive publisher", $"'{publisher.Name}' will be removed from the lists.", "Archive", isDangerous: true)) return;
 
-            var currentUserId = _authService.CurrentUser?.Id ?? 1;
+            var currentUserId = _authService.RequireUserId();
 
             IsBusy = true;
             ErrorMessage = string.Empty;

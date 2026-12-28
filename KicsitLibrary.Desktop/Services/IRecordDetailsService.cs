@@ -1,4 +1,5 @@
 using System.Threading.Tasks;
+using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
 
 namespace KicsitLibrary.Desktop.Services
@@ -7,5 +8,9 @@ namespace KicsitLibrary.Desktop.Services
     {
         void OpenMemberProfile(int memberId, MemberType memberType);
         Task OpenBookDetailsAsync(int bookMasterId);
+        Task<bool> ShowStudentFormAsync(int? studentId);
+        Task<bool> ShowFacultyFormAsync(int? facultyId);
+        Task<bool> ShowVisitFormAsync(int? visitId);
+        bool ShowFeedbackForm(VisitorFeedback? feedback);
     }
 }

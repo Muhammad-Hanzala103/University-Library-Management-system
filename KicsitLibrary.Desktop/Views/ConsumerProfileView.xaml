@@ -1,0 +1,209 @@
+<UserControl x:Class="KicsitLibrary.Desktop.Views.ConsumerProfileView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:KicsitLibrary.Desktop"
+             xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ValidationMessageStyle}" Margin="0,0,0,8"/>
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="96" Height="112" Background="{StaticResource SubtleBgBrush}" CornerRadius="6" VerticalAlignment="Top" Margin="0,0,18,0">
+                    <Grid>
+                        <TextBlock Text="&#xE77B;" Style="{StaticResource IconTextStyle}" FontSize="34" Foreground="{StaticResource TextMutedBrush}"/>
+                        <Image Source="{Binding PhotoPath, Converter={local:ImagePathConverter}}" Stretch="UniformToFill"/>
+                    </Grid>
+                </Border>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding MemberName}" Style="{StaticResource TitleTextStyle}" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,12">
+                        <TextBlock Text="{Binding MemberTypeDisplay}" Style="{StaticResource SubtitleTextStyle}" Margin="0,0,14,0"/>
+                        <TextBlock Text="{Binding StatusDisplay}" Style="{StaticResource StateTextStyle}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding ClearanceDisplay}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <WrapPanel>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="{Binding IdentifierLabel}" Width="160">
+                            <TextBlock Text="{Binding IdentifierValue}" Style="{StaticResource CopyTextStyle}" ToolTip="Click to copy"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="{Binding ProgramOrDesignationLabel}" Width="160">
+                            <TextBlock Text="{Binding ProgramOrDesignationValue}" Style="{StaticResource BaseTextBlockStyle}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Department" Width="200">
+                            <TextBlock Text="{Binding Department}" Style="{StaticResource BaseTextBlockStyle}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="CNIC" Width="150">
+                            <TextBlock Text="{Binding Cnic}" Style="{StaticResource BaseTextBlockStyle}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Phone" Width="130">
+                            <TextBlock Text="{Binding Phone}" Style="{StaticResource BaseTextBlockStyle}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Email" Width="220">
+                            <TextBlock Text="{Binding Email}" Style="{StaticResource CopyTextStyle}" ToolTip="Click to copy"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Address" Width="300">
+                            <TextBlock Text="{Binding Address}" Style="{StaticResource BaseTextBlockStyle}"/>
+                        </HeaderedContentControl>
+                    </WrapPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <Image Source="{Binding BarcodeImage}" Width="170" Height="46" Stretch="Fill"/>
+                    <Image Source="{Binding QrCodeImage}" Width="72" Height="72" Margin="0,8,0,0"/>
+                    <TextBlock Text="Library card codes" Style="{StaticResource HelpTextStyle}" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <UniformGrid Grid.Row="2" Columns="4" Margin="0,12,0,0">
+            <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Current loans" Content="{Binding ActiveIssues.Count}"/>
+            <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Overdue" Content="{Binding OverdueCount}"/>
+            <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Unpaid fines" Content="{Binding OutstandingFines}" ContentStringFormat="Rs. {0:N0}"/>
+            <HeaderedContentControl Style="{StaticResource MetricStyle}" Header="Returned" Content="{Binding ReturnHistory.Count}" Margin="0,0,0,12"/>
+        </UniformGrid>
+        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Padding="14,8">
+            <TabControl>
+                <TabItem Header="Current loans">
+                    <Grid>
+                        <DataGrid ItemsSource="{Binding ActiveIssues}">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Issue no." Width="105" MinWidth="105" SortMemberPath="IssueNumber">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding IssueNumber}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Accession" Width="140" MinWidth="140" SortMemberPath="AccessionNumber">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding AccessionNumber}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Binding="{Binding Title, Mode=OneWay}" Header="Title" Width="*" MinWidth="150"/>
+                                <DataGridTextColumn Binding="{Binding IssuedOn, Mode=OneWay, StringFormat='{}{0:dd-MMM-yyyy}'}" Header="Issued" Width="115" MinWidth="115"/>
+                                <DataGridTextColumn Binding="{Binding DueOn, Mode=OneWay, StringFormat='{}{0:dd-MMM-yyyy}'}" Header="Due" Width="115" MinWidth="115"/>
+                                <DataGridTemplateColumn Header="State" Width="150" MinWidth="150" SortMemberPath="State">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding State, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="There are no current loans." Style="{StaticResource EmptyStateTextStyle}" Visibility="{Binding ActiveIssues.Count, Converter={local:CountToVisibilityConverter}, ConverterParameter=Inverse}" IsHitTestVisible="False"/>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Reservations">
+                    <Grid>
+                        <DataGrid ItemsSource="{Binding Reservations}">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Number" Width="185" MinWidth="185" SortMemberPath="ReservationNumber">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding ReservationNumber}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Binding="{Binding BookMaster.Title, Mode=OneWay}" Header="Title" Width="*"/>
+                                <DataGridTemplateColumn Header="Reserved" Width="110" MinWidth="110" SortMemberPath="ReservationDate">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding ReservationDate, Converter={local:LocalTimeConverter}}" Style="{StaticResource BaseTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Valid until" Width="110" MinWidth="110" SortMemberPath="ExpiryDate">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding ExpiryDate, Converter={local:LocalTimeConverter}}" Style="{StaticResource BaseTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Status" Width="110" MinWidth="110" SortMemberPath="Status">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Status, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="There are no reservations." Style="{StaticResource EmptyStateTextStyle}" Visibility="{Binding Reservations.Count, Converter={local:CountToVisibilityConverter}, ConverterParameter=Inverse}" IsHitTestVisible="False"/>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Fines">
+                    <Grid>
+                        <DataGrid ItemsSource="{Binding Fines}">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Fine no." Width="170" MinWidth="170" SortMemberPath="FineRecordNumber">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding FineRecordNumber}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Binding="{Binding AccessionNumber, Mode=OneWay}" Header="Accession" Width="140" MinWidth="140"/>
+                                <DataGridTextColumn Binding="{Binding FineType, Mode=OneWay}" Header="Type" Width="*"/>
+                                <DataGridTextColumn Binding="{Binding FineAmount, StringFormat='{}{0:N0}'}" Header="Amount" Width="90" MinWidth="90"/>
+                                <DataGridTextColumn Binding="{Binding PaidAmount, StringFormat='{}{0:N0}'}" Header="Paid" Width="80" MinWidth="80"/>
+                                <DataGridTextColumn Binding="{Binding RemainingAmount, StringFormat='{}{0:N0}'}" Header="Balance" Width="90" MinWidth="90"/>
+                                <DataGridTemplateColumn Header="Status" Width="90" MinWidth="90" SortMemberPath="PaymentStatus">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding PaymentStatus, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="There are no fines." Style="{StaticResource EmptyStateTextStyle}" Visibility="{Binding Fines.Count, Converter={local:CountToVisibilityConverter}, ConverterParameter=Inverse}" IsHitTestVisible="False"/>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Returned">
+                    <Grid>
+                        <DataGrid ItemsSource="{Binding ReturnHistory}">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Issue no." Width="105" MinWidth="105" SortMemberPath="IssueNumber">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding IssueNumber}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Accession" Width="140" MinWidth="140" SortMemberPath="AccessionNumber">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding AccessionNumber}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Binding="{Binding Title, Mode=OneWay}" Header="Title" Width="*" MinWidth="150"/>
+                                <DataGridTextColumn Binding="{Binding IssuedOn, Mode=OneWay, StringFormat='{}{0:dd-MMM-yyyy}'}" Header="Issued" Width="115" MinWidth="115"/>
+                                <DataGridTextColumn Binding="{Binding DueOn, Mode=OneWay, StringFormat='{}{0:dd-MMM-yyyy}'}" Header="Due" Width="115" MinWidth="115"/>
+                                <DataGridTextColumn Binding="{Binding ReturnedOn, Mode=OneWay, StringFormat='{}{0:dd-MMM-yyyy}'}" Header="Returned" Width="115" MinWidth="115"/>
+                                <DataGridTemplateColumn Header="State" Width="160" MinWidth="160" SortMemberPath="State">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding State, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="Nothing was returned yet." Style="{StaticResource EmptyStateTextStyle}" Visibility="{Binding ReturnHistory.Count, Converter={local:CountToVisibilityConverter}, ConverterParameter=Inverse}" IsHitTestVisible="False"/>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+        </Border>
+    </Grid>
+</UserControl>

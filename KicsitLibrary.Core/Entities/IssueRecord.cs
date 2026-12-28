@@ -30,6 +30,12 @@ namespace KicsitLibrary.Core.Entities
 
         public string? TransactionHash { get; set; }
 
+        /// <summary>How often the due date of this loan was extended.</summary>
+        public int RenewalCount { get; set; }
+
+        /// <summary>Readable issue reference derived from the primary key.</summary>
+        public string IssueNumber => $"ISS-{Id:D6}";
+
         public virtual ReceiveRecord? ReceiveRecord { get; set; }
         public virtual Fine? Fine { get; set; }
         public virtual ICollection<NotificationRecord> NotificationRecords { get; set; } = new List<NotificationRecord>();

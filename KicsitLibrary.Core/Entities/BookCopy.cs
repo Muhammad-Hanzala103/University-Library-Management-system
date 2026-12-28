@@ -15,6 +15,7 @@ namespace KicsitLibrary.Core.Entities
         public string? Barcode { get; set; }
         public string? QRCode { get; set; }
         
+        public string? LibraryName { get; set; }
         public string? RackNumber { get; set; }
         public string? ShelfNumber { get; set; }
         public string? RowNumber { get; set; }

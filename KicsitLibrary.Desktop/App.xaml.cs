@@ -1,4 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.IO;
 using System.Windows;
 using Microsoft.Data.Sqlite;
@@ -6,6 +11,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using KicsitLibrary.Core;
+using KicsitLibrary.Desktop.Helpers;
+using KicsitLibrary.Services.Maintenance;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Data;
 using KicsitLibrary.Data.Repositories;
@@ -19,7 +29,9 @@ using KicsitLibrary.Services.Consumer;
 using KicsitLibrary.Services.Circulation;
 using KicsitLibrary.Services.Clearance;
 using KicsitLibrary.Services.Reservations;
+using KicsitLibrary.Core.Models;
 using KicsitLibrary.Services.Auditing;
+using KicsitLibrary.Services.Import;
 using KicsitLibrary.Services.Inventory;
 using KicsitLibrary.Services.Backup;
 using KicsitLibrary.Services.Restore;
@@ -44,33 +56,49 @@ namespace KicsitLibrary.Desktop
     {
         public static IHost? AppHost { get; private set; }
 
+        private readonly CancellationTokenSource _lifetime = new();
+        private readonly FileLoggerProvider _fileLogger = new(GetLogFolder());
+
         public App()
         {
-            DispatcherUnhandledException += (s, e) =>
+            DispatcherUnhandledException += (_, e) =>
             {
-                File.WriteAllText("crash_log.txt", e.Exception.ToString());
-                MessageBox.Show($"An unexpected UI error occurred: {e.Exception.Message}\nSee crash_log.txt for details.", "Application Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                Report("Unexpected interface error", e.Exception);
+                MessageBox.Show(
+                    "Something went wrong and the last action may not have finished. Please check it and try again.\n\n" +
+                    $"Details were saved in {_fileLogger.Folder}",
+                    ProductBrand.Name,
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
                 e.Handled = true;
             };
-
-            TaskScheduler.UnobservedTaskException += (s, e) =>
+            TaskScheduler.UnobservedTaskException += (_, e) =>
             {
+                Report("Unobserved background error", e.Exception);
                 e.SetObserved();
             };
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                Report("Fatal error", e.ExceptionObject as Exception);
 
-            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
-            {
-                if (e.ExceptionObject is Exception ex)
-                {
-                    MessageBox.Show($"A fatal error occurred: {ex.Message}", "Fatal Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
-            };
+            // One unambiguous date format in every date picker, whatever the regional settings are.
+            var culture = (CultureInfo)CultureInfo.CurrentCulture.Clone();
+            culture.DateTimeFormat.ShortDatePattern = "dd-MMM-yyyy";
+            CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = culture;
+            ComboBoxWheel.Register();
 
             AppHost = Host.CreateDefaultBuilder()
                 .ConfigureAppConfiguration((context, config) =>
                 {
                     config.SetBasePath(AppContext.BaseDirectory);
                     config.AddJsonFile("appsettings.json", optional: false, reloadOnChange: true);
+                })
+                .ConfigureLogging(logging =>
+                {
+                    logging.ClearProviders();
+                    logging.AddProvider(_fileLogger);
+                    logging.SetMinimumLevel(LogLevel.Information);
+                    logging.AddFilter("Microsoft", LogLevel.Warning);
+                    logging.AddFilter("System", LogLevel.Warning);
                 })
                 .ConfigureServices((context, services) =>
                 {
@@ -83,7 +111,7 @@ namespace KicsitLibrary.Desktop
                     {
                         connectionString = ResolveSqliteConnectionString(connectionString);
                         services.AddDbContextFactory<KicsitLibraryDbContext>(options =>
-                            options.UseSqlite(connectionString, b => b.MigrationsAssembly("KicsitLibrary.Data")));
+                            options.UseSqlite(connectionString, b => b.MigrationsAssembly("KicsitLibrary.Data").UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
                     }
                     else if (dbProvider.Equals("Postgres", StringComparison.OrdinalIgnoreCase) || dbProvider.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase))
                     {
@@ -107,17 +135,28 @@ namespace KicsitLibrary.Desktop
                     services.AddSingleton<INavigationService, NavigationService>();
                     services.AddSingleton<IHintService>(_ => HintService.Current);
                     services.AddScoped<IActivityLogService, ActivityLogService>();
-                    services.AddSingleton<IAuthenticationService, AuthenticationService>();
+                    services.AddSingleton<AuthenticationService>();
+                    services.AddSingleton<IAuthenticationService>(p => p.GetRequiredService<AuthenticationService>());
+                    services.AddSingleton<ISignInService>(p => p.GetRequiredService<AuthenticationService>());
+                    services.AddScoped<IPermissionService, PermissionService>();
+                    services.AddScoped<IAccountService, AccountService>();
+                    services.AddScoped<IExternalLoginService, ExternalLoginService>();
+                    services.AddSingleton<ISessionService, SessionService>();
+                    services.AddSingleton<IUserPromptService, UserPromptService>();
+                    services.AddSingleton<ICatalogDialogService, CatalogDialogService>();
                     services.AddSingleton<System.Net.Http.HttpClient>();
                     services.AddScoped<IBookMetadataService, BookMetadataService>();
                     services.AddScoped<IDashboardService, DashboardService>();
                     services.AddScoped<ICatalogService, CatalogService>();
+                    services.AddScoped<IImportService, ImportService>();
                     services.AddScoped<IConsumerService, ConsumerService>();
                     services.AddScoped<ICirculationService, CirculationService>();
                     services.AddScoped<IEmailSettingsService, EmailSettingsService>();
                     services.AddSingleton<IEmailTransport, MailKitEmailTransport>();
-                    services.AddScoped<ISmsTransport, TwilioSmsTransport>();
-                    services.AddScoped<ISmsTransport, InfobipSmsTransport>();
+                    services.AddScoped<IEmailDiagnosticsService, EmailDiagnosticsService>();
+                    services.AddScoped<TwilioSmsTransport>();
+                    services.AddScoped<InfobipSmsTransport>();
+                    services.AddScoped<ISmsTransport, ConfiguredSmsTransport>();
                     services.AddScoped<IAutomaticNotificationQueueService, AutomaticNotificationQueueService>();
                     services.AddHostedService<AutomaticNotificationQueueWorker>();
                     services.AddScoped<INotificationService, NotificationService>();
@@ -127,6 +166,7 @@ namespace KicsitLibrary.Desktop
                     services.AddHostedService<OverdueSchedulerBackgroundService>();
                     services.AddScoped<IRecordDetailsService, RecordDetailsService>();
                     services.AddScoped<IReportDataProvider, CatalogReportDataProvider>();
+                    services.AddScoped<IReportDataProvider, UniqueTitlesReportDataProvider>();
                     services.AddScoped<IReportDataProvider, IssuedBooksReportDataProvider>();
                     services.AddScoped<IReportDataProvider, OverdueBooksReportDataProvider>();
                     services.AddScoped<IReportDataProvider, FineReportDataProvider>();
@@ -149,22 +189,22 @@ namespace KicsitLibrary.Desktop
                     services.AddScoped<IReportExporter, PdfReportExporter>();
                     services.AddScoped<IReportService, ReportService>();
                     services.AddScoped<IReportExportService, ReportExportService>();
+                    services.AddScoped<IPageExportService, PageExportService>();
                     services.AddScoped<IClearanceService, ClearanceService>();
-                    services.AddSingleton<IClearanceDetailsDialogService, ClearanceDetailsDialogService>();
                     services.AddScoped<IReservationService, ReservationService>();
+                    services.AddScoped<IFineService, FineService>();
+                    services.AddScoped<IMaintenanceService, MaintenanceService>();
+                    services.AddHostedService<MaintenanceBackgroundService>();
                     services.AddSingleton<IReservationDialogService, ReservationDialogService>();
                     services.AddScoped<IActivityLogBrowserService, ActivityLogBrowserService>();
                     services.AddScoped<IAuditRecordService, AuditRecordService>();
-                    services.AddSingleton<IAuditDialogService, AuditDialogService>();
                     services.AddScoped<IInventoryService, InventoryService>();
                     services.AddScoped<IStockVerificationService, StockVerificationService>();
-                    services.AddSingleton<IInventoryDialogService, InventoryDialogService>();
                     services.AddScoped<IBackupService, BackupService>();
                     services.AddScoped<IBackupRetentionService, BackupRetentionService>();
                     services.AddSingleton<IAutomaticBackupSchedulerService, AutomaticBackupSchedulerService>();
                     services.AddSingleton<AutomaticBackupStartupSignal>();
                     services.AddHostedService<AutomaticBackupBackgroundService>();
-                    services.AddSingleton<IBackupDialogService, BackupDialogService>();
                     services.AddScoped<IRestoreService, RestoreService>();
                     services.AddSingleton<IRestoreDialogService, RestoreDialogService>();
                     services.AddSingleton<IDatabaseOwnershipService, DatabaseOwnershipService>();
@@ -174,30 +214,20 @@ namespace KicsitLibrary.Desktop
                     services.AddScoped<IDocumentService, DocumentService>();
                     services.AddSingleton<IDocumentDialogService, DocumentDialogService>();
                     services.AddScoped<ISettingsManagementService, SettingsManagementService>();
-                    services.AddSingleton<ISettingsDialogService, SettingsDialogService>();
 
                     // Register Shell Window and ViewModels
                     services.AddSingleton<MainViewModel>();
-                    services.AddSingleton<MainWindow>(s => new MainWindow
-                    {
-                        DataContext = s.GetRequiredService<MainViewModel>()
-                    });
                     services.AddTransient<LoginViewModel>();
-                    services.AddTransient<LoginWindow>();
                     services.AddTransient<DashboardViewModel>();
                     services.AddTransient<BookCatalogViewModel>();
-                    services.AddTransient<BookFormViewModel>();
+                    services.AddTransient<MyAccountViewModel>();
                     services.AddTransient<AuthorViewModel>();
                     services.AddTransient<PublisherViewModel>();
-                    services.AddTransient<DepartmentViewModel>();
-                    services.AddTransient<CopiesViewModel>();
+                    services.AddTransient<CategoriesViewModel>();
+                    services.AddTransient<RacksViewModel>();
                     services.AddTransient<StudentsManagementViewModel>();
-                    services.AddTransient<StudentFormViewModel>();
                     services.AddTransient<FacultyStaffManagementViewModel>();
-                    services.AddTransient<FacultyStaffFormViewModel>();
-                    services.AddTransient<ConsumerProfileViewModel>();
                     services.AddTransient<VisitRecordsViewModel>();
-                    services.AddTransient<VisitRecordFormViewModel>();
                     services.AddTransient<IssueMaterialViewModel>();
                     services.AddTransient<ReceiveMaterialViewModel>();
                     services.AddTransient<FinesManagementViewModel>();
@@ -205,25 +235,14 @@ namespace KicsitLibrary.Desktop
                     services.AddTransient<NotificationCenterViewModel>();
                     services.AddTransient<ReportsDashboardViewModel>();
                     services.AddTransient<ClearanceDashboardViewModel>();
-                    services.AddTransient<StudentClearanceViewModel>();
-                    services.AddTransient<FacultyStaffClearanceViewModel>();
-                    services.AddTransient<ClearanceDetailsViewModel>();
                     services.AddTransient<ReservationManagementViewModel>();
                     services.AddTransient<ReservationFormViewModel>();
-                    services.AddTransient<ReservationQueueViewModel>();
                     services.AddTransient<ActivityLogsViewModel>();
-                    services.AddTransient<ActivityLogDetailsViewModel>();
                     services.AddTransient<AuditRecordsViewModel>();
-                    services.AddTransient<AuditRecordFormViewModel>();
-                    services.AddTransient<AuditRecordDetailsViewModel>();
                     services.AddTransient<InventoryManagementViewModel>();
-                    services.AddTransient<InventoryItemFormViewModel>();
-                    services.AddTransient<InventoryDetailsViewModel>();
-                    services.AddTransient<InventoryAdjustmentViewModel>();
+                    services.AddTransient<ImportViewModel>();
                     services.AddTransient<StockVerificationViewModel>();
-                    services.AddTransient<StockVerificationDetailsViewModel>();
                     services.AddTransient<BackupManagementViewModel>();
-                    services.AddTransient<BackupDetailsViewModel>();
                     services.AddTransient<RestoreManagementViewModel>();
                     services.AddTransient<RestorePreviewViewModel>();
                     services.AddTransient<DocumentManagementViewModel>();
@@ -231,231 +250,301 @@ namespace KicsitLibrary.Desktop
                     services.AddTransient<DocumentDetailsViewModel>();
                     services.AddTransient<SettingsManagementViewModel>();
                     services.AddTransient<UserManagementViewModel>();
-                    services.AddTransient<SettingsEditViewModel>();
                     services.AddTransient<ForgotPasswordViewModel>();
-                    services.AddTransient<SettingsDetailsViewModel>();
-                    services.AddTransient<OverdueRemindersView>();
-                    services.AddTransient<NotificationCenterView>();
-                    services.AddTransient<ReportsDashboardView>();
-                    services.AddTransient<ReportPreviewView>();
-                    services.AddTransient<ClearanceDashboardView>();
-                    services.AddTransient<StudentClearanceView>();
-                    services.AddTransient<FacultyStaffClearanceView>();
-                    services.AddTransient<ClearanceDetailsWindow>();
-                    services.AddTransient<ReservationManagementView>();
-                    services.AddTransient<ReservationFormWindow>();
-                    services.AddTransient<ReservationQueueWindow>();
-                    services.AddTransient<ActivityLogsView>();
-                    services.AddTransient<ActivityLogDetailsWindow>();
-                    services.AddTransient<AuditRecordsView>();
-                    services.AddTransient<AuditRecordFormWindow>();
-                    services.AddTransient<AuditRecordDetailsWindow>();
-                    services.AddTransient<InventoryManagementView>();
-                    services.AddTransient<InventoryItemFormWindow>();
-                    services.AddTransient<InventoryDetailsWindow>();
-                    services.AddTransient<InventoryAdjustmentWindow>();
-                    services.AddTransient<StockVerificationView>();
-                    services.AddTransient<StockVerificationDetailsWindow>();
-                    services.AddTransient<BackupManagementView>();
-                    services.AddTransient<BackupDetailsWindow>();
-                    services.AddTransient<RestoreManagementView>();
-                    services.AddTransient<RestorePreviewWindow>();
-                    services.AddTransient<DocumentManagementView>();
-                    services.AddTransient<DocumentUploadWindow>();
-                    services.AddTransient<DocumentDetailsWindow>();
-                    services.AddTransient<SettingsManagementView>();
-                    services.AddTransient<SettingsEditWindow>();
-                    services.AddTransient<SettingsDetailsWindow>();
                     services.AddTransient<ChangePasswordViewModel>();
-                    services.AddTransient<LoginViewModel>();
-                    services.AddTransient<ForgotPasswordViewModel>();
                     services.AddTransient<CreateAccountViewModel>();
-                    services.AddTransient<ChangePasswordWindow>();
-                    
-                    // Hosted Services (Background Workers)
-                    services.AddHostedService<KicsitLibrary.Desktop.Workers.FineCalculatorWorker>();
-                    services.AddHostedService<KicsitLibrary.Desktop.Workers.ReservationQueueWorker>();
                 })
                 .Build();
         }
 
         protected override async void OnStartup(StartupEventArgs e)
         {
+            base.OnStartup(e);
+            PasswordResetLink? resetLink = null;
+            foreach (var argument in e.Args)
+            {
+                if (PasswordResetLink.TryParse(argument, out resetLink))
+                {
+                    break;
+                }
+            }
+
+            var logger = AppHost!.Services.GetRequiredService<ILogger<App>>();
+            logger.LogInformation("Application started.");
             var splash = new SplashWindow();
             splash.Show();
-
             try
             {
-                splash.UpdateStatus("Starting application...");
-                await AppHost!.StartAsync();
-                
-                splash.UpdateStatus("Loading configuration...");
-                var configuration = AppHost!.Services.GetRequiredService<IConfiguration>();
-                var provider =
-                    configuration.GetValue<string>("SystemSettings:DatabaseProvider") ?? "SqlServer";
-                string? sqliteDatabasePath = null;
-                
-                var ownershipService = AppHost.Services.GetRequiredService<IDatabaseOwnershipService>();
-                
-                if (provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+                if (!await PrepareDatabaseAsync(splash, resetLink))
                 {
-                    splash.UpdateStatus("Checking database locks...");
-                    var resolvedConnectionString = ResolveSqliteConnectionString(
-                        configuration.GetConnectionString("DefaultConnection"));
-                    sqliteDatabasePath =
-                        Path.GetFullPath(new SqliteConnectionStringBuilder(resolvedConnectionString).DataSource);
-                        
-                    var instanceLock = await ownershipService.AcquireApplicationInstanceLockAsync(sqliteDatabasePath);
-                    
-                    bool singleInstanceMode = true;
-                    bool allowReadOnly = false;
-                    bool cleanupStaleLocks = true;
-
-                    // Read settings directly to decide
-                    if (File.Exists(sqliteDatabasePath))
-                    {
-                        try
-                        {
-                            var builder = new SqliteConnectionStringBuilder(resolvedConnectionString) { Mode = SqliteOpenMode.ReadOnly };
-                            using var conn = new SqliteConnection(builder.ToString());
-                            await conn.OpenAsync();
-                            using var cmd = conn.CreateCommand();
-                            cmd.CommandText = "SELECT Key, Value FROM SystemSettings WHERE Key IN ('SingleInstanceMode', 'AllowReadOnlySecondInstance', 'CleanupStaleLockFilesOnStartup')";
-                            using var reader = await cmd.ExecuteReaderAsync();
-                            while (await reader.ReadAsync())
-                            {
-                                var key = reader.GetString(0);
-                                var val = reader.GetString(1);
-                                if (key == "SingleInstanceMode" && bool.TryParse(val, out var b1)) singleInstanceMode = b1;
-                                if (key == "AllowReadOnlySecondInstance" && bool.TryParse(val, out var b2)) allowReadOnly = b2;
-                                if (key == "CleanupStaleLockFilesOnStartup" && bool.TryParse(val, out var b3)) cleanupStaleLocks = b3;
-                            }
-                        }
-                        catch { /* Ignore if DB not fully created */ }
-                    }
-
-                    if (!instanceLock.Succeeded && singleInstanceMode && !allowReadOnly)
-                    {
-                        splash.Close();
-                        MessageBox.Show(
-                            "Another instance of Ilm-o-Kutub System is already running.\n\nThe application will now exit.",
-                            "Application Already Running",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Warning);
-                        Shutdown();
-                        return;
-                    }
-
-                    if (cleanupStaleLocks && instanceLock.Succeeded)
-                    {
-                        try { await ownershipService.CleanupStaleLockFilesAsync(true); } catch { }
-                    }
-
-                    if (instanceLock.Succeeded)
-                    {
-                        splash.UpdateStatus("Preparing database...");
-                        await ownershipService.RunWithCriticalOperationLockAsync("Apply Pending Restore", sqliteDatabasePath, async (ct) =>
-                        {
-                            var pendingRestore = await PendingRestoreProcessor.ApplyPendingRestoreAsync(sqliteDatabasePath);
-                            if (pendingRestore?.Status == "CriticalFailure")
-                            {
-                                throw new InvalidOperationException(
-                                    $"Pending database restore and rollback failed: {pendingRestore.ErrorMessage}");
-                            }
-                        });
-                    }
+                    splash.Close();
+                    Shutdown();
+                    return;
                 }
 
-                splash.UpdateStatus("Initializing services...");
-                using var scope = AppHost.Services.CreateScope();
-                var dbContext = scope.ServiceProvider.GetRequiredService<KicsitLibraryDbContext>();
-                var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
-
-                // Current development databases were created with EnsureCreated.
-                // Do not mix this path with migrations until a safe baseline strategy is implemented.
-                splash.UpdateStatus("Checking runtime folders...");
-                if (!await dbContext.Database.EnsureCreatedAsync())
-                {
-                    if (!await dbContext.Database.CanConnectAsync())
-                    {
-                        throw new InvalidOperationException("The configured database exists but cannot be opened.");
-                    }
-                }
-                if (!string.IsNullOrWhiteSpace(sqliteDatabasePath))
-                {
-                    await ownershipService.RunWithCriticalOperationLockAsync(
-                        "Database Compatibility Initialization",
-                        sqliteDatabasePath,
-                        async _ => 
-                        {
-                            await DatabaseCompatibilityInitializer.ApplyAsync(dbContext);
-                            await dbContext.EnsureDatabaseSchemaAsync();
-                        });
-                }
-                else
-                {
-                    await DatabaseCompatibilityInitializer.ApplyAsync(dbContext);
-                    await dbContext.EnsureDatabaseSchemaAsync();
-                }
-                
-                splash.UpdateStatus("Loading configuration...");
-                await DbSeeder.SeedAsync(dbContext, passwordHasher);
-                if (!string.IsNullOrWhiteSpace(sqliteDatabasePath))
-                {
-                    await PendingRestoreProcessor.ImportResultAsync(
-                        dbContext,
-                        sqliteDatabasePath);
-                }
-                AppHost.Services
-                    .GetRequiredService<OverdueSchedulerStartupSignal>()
-                    .MarkReady();
+                // Background services start only after the database is ready for them.
+                splash.UpdateStatus("Starting background services...");
+                AppHost.Services.GetRequiredService<OverdueSchedulerStartupSignal>().MarkReady();
+                await AppHost.StartAsync();
             }
             catch (Exception ex)
             {
+                Report("Startup failed", ex);
                 splash.Close();
                 MessageBox.Show(
-                    $"Database initialization failed. The application cannot continue.\n\n{ex.Message}",
-                    "Fatal Database Error",
+                    $"The library database could not be opened, so the application cannot continue.\n\n{ex.Message}\n\n" +
+                    $"Details were saved in {_fileLogger.Folder}",
+                    ProductBrand.Name,
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
                 Shutdown(-1);
                 return;
             }
 
-            splash.UpdateStatus("Opening secure login...");
-            await Task.Delay(1500);
-            var loginWindow = AppHost.Services.GetRequiredService<LoginWindow>();
-            splash.Close();
-            var loginResult = loginWindow.ShowDialog();
-
-            if (loginResult == true)
+            ApplicationActivation.TryRegisterLinkType();
+            var session = AppHost.Services.GetRequiredService<ISessionService>();
+            _ = ApplicationActivation.ListenAsync(
+                link => Dispatcher.InvokeAsync(() => session.OpenPasswordReset(link)),
+                _lifetime.Token);
+            if (resetLink != null)
             {
-                var mainWindow = AppHost.Services.GetRequiredService<MainWindow>();
-                mainWindow.Show();
-                AppHost.Services
-                    .GetRequiredService<AutomaticBackupStartupSignal>()
-                    .MarkReady();
+                session.OpenPasswordReset(resetLink);
+            }
+
+            splash.Close();
+            while (await session.SignInAsync())
+            {
+                AppHost.Services.GetRequiredService<AutomaticBackupStartupSignal>().MarkReady();
+                if (!await RunSessionAsync())
+                {
+                    break;
+                }
+            }
+
+            Shutdown();
+        }
+
+        /// <summary>
+        /// Shows a new main window for the signed in user. Returns true after sign out and false when the
+        /// window was closed.
+        /// </summary>
+        private async Task<bool> RunSessionAsync()
+        {
+            var viewModel = AppHost!.Services.GetRequiredService<MainViewModel>();
+            var window = new MainWindow { DataContext = viewModel };
+            var closed = new TaskCompletionSource();
+            var isSignedOut = false;
+            void OnSignedOut()
+            {
+                isSignedOut = true;
+                window.Close();
+            }
+
+            window.Closed += (_, _) => closed.TrySetResult();
+            viewModel.SignedOut += OnSignedOut;
+            try
+            {
+                MainWindow = window;
+                await viewModel.StartSessionAsync();
+                window.Show();
+                await closed.Task;
+                return isSignedOut;
+            }
+            finally
+            {
+                viewModel.SignedOut -= OnSignedOut;
+            }
+        }
+
+        /// <summary>Returns false when another copy of the application is already using the database.</summary>
+        private static async Task<bool> PrepareDatabaseAsync(SplashWindow splash, PasswordResetLink? resetLink)
+        {
+            var services = AppHost!.Services;
+            var configuration = services.GetRequiredService<IConfiguration>();
+            var provider = configuration.GetValue<string>("SystemSettings:DatabaseProvider") ?? "SqlServer";
+            var ownership = services.GetRequiredService<IDatabaseOwnershipService>();
+            string? databasePath = null;
+
+            using var scope = services.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<KicsitLibraryDbContext>();
+            if (provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+            {
+                splash.UpdateStatus("Checking the library database...");
+                databasePath = Path.GetFullPath(new SqliteConnectionStringBuilder(
+                    ResolveSqliteConnectionString(configuration.GetConnectionString("DefaultConnection"))).DataSource);
+                if (!File.Exists(databasePath))
+                {
+                    // Create the tables first, because taking the instance lock writes to the activity log.
+                    await context.Database.EnsureCreatedAsync();
+                }
+
+                if (!await TakeOwnershipAsync(ownership, databasePath, resetLink))
+                {
+                    return false;
+                }
+            }
+
+            splash.UpdateStatus("Updating the library database...");
+            await context.Database.EnsureCreatedAsync();
+            if (!await context.Database.CanConnectAsync())
+            {
+                throw new InvalidOperationException("The configured database exists but cannot be opened.");
+            }
+
+            async Task UpgradeAsync()
+            {
+                await DatabaseCompatibilityInitializer.ApplyAsync(context);
+                await context.EnsureDatabaseSchemaAsync();
+            }
+
+            if (databasePath == null)
+            {
+                await UpgradeAsync();
             }
             else
             {
-                Shutdown();
+                await ownership.RunWithCriticalOperationLockAsync(
+                    "Database Compatibility Initialization",
+                    databasePath,
+                    _ => UpgradeAsync());
             }
 
-            base.OnStartup(e);
+            splash.UpdateStatus("Loading settings...");
+            await DbSeeder.SeedAsync(context, scope.ServiceProvider.GetRequiredService<IPasswordHasher>());
+            if (databasePath != null)
+            {
+                await PendingRestoreProcessor.ImportResultAsync(context, databasePath);
+            }
+
+            var memberLists = await context.SystemSettings.AsNoTracking()
+                .Where(setting => setting.Key == "ProgramList" || setting.Key == "DepartmentList")
+                .ToDictionaryAsync(setting => setting.Key, setting => setting.Value);
+            LibraryValidator.UseLists(memberLists.GetValueOrDefault("ProgramList"), memberLists.GetValueOrDefault("DepartmentList"));
+            UiPreferences.Current.Apply(await context.SystemSettings
+                .AsNoTracking()
+                .Where(setting => setting.Group == "Interface" || setting.Group == "Institute")
+                .ToDictionaryAsync(setting => setting.Key, setting => setting.Value));
+            return true;
         }
+
+        private static async Task<bool> TakeOwnershipAsync(
+            IDatabaseOwnershipService ownership,
+            string databasePath,
+            PasswordResetLink? resetLink)
+        {
+            var instanceLock = await ownership.AcquireApplicationInstanceLockAsync(databasePath);
+            var options = await ReadInstanceOptionsAsync(databasePath);
+            if (!instanceLock.Succeeded && options.SingleInstance && !options.AllowReadOnlySecondInstance)
+            {
+                if (resetLink == null || !await ApplicationActivation.TrySendToRunningInstanceAsync(resetLink))
+                {
+                    MessageBox.Show(
+                        $"{ProductBrand.Name} is already running on this computer.",
+                        ProductBrand.Name,
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+
+                return false;
+            }
+
+            if (instanceLock.Succeeded)
+            {
+                if (options.CleanupStaleLocks)
+                {
+                    await ownership.CleanupStaleLockFilesAsync(true);
+                }
+
+                PendingRestoreResult? pendingRestore = null;
+                await ownership.RunWithCriticalOperationLockAsync("Apply Pending Restore", databasePath, async _ =>
+                {
+                    pendingRestore = await PendingRestoreProcessor.ApplyPendingRestoreAsync(databasePath);
+                    if (pendingRestore?.Status == "CriticalFailure")
+                    {
+                        throw new InvalidOperationException(
+                            $"Pending database restore and rollback failed: {pendingRestore.ErrorMessage}");
+                    }
+                });
+                if (pendingRestore != null)
+                {
+                    MessageBox.Show(
+                        pendingRestore.Succeeded
+                            ? "The backup was restored. Sign in with a password from that backup."
+                            : $"The backup was not restored and your current data was kept.\n\n{pendingRestore.ErrorMessage}",
+                        ProductBrand.Name,
+                        MessageBoxButton.OK,
+                        pendingRestore.Succeeded ? MessageBoxImage.Information : MessageBoxImage.Warning);
+                }
+            }
+
+            return true;
+        }
+
+        private static async Task<(bool SingleInstance, bool AllowReadOnlySecondInstance, bool CleanupStaleLocks)>
+            ReadInstanceOptionsAsync(string databasePath)
+        {
+            var values = new Dictionary<string, bool>();
+            try
+            {
+                var builder = new SqliteConnectionStringBuilder
+                {
+                    DataSource = databasePath,
+                    Mode = SqliteOpenMode.ReadOnly,
+                    Pooling = false
+                };
+                await using var connection = new SqliteConnection(builder.ToString());
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText =
+                    "SELECT Key, Value FROM SystemSettings WHERE Key IN " +
+                    "('SingleInstanceMode', 'AllowReadOnlySecondInstance', 'CleanupStaleLockFilesOnStartup')";
+                await using var reader = await command.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    if (bool.TryParse(reader.GetString(1), out var value))
+                    {
+                        values[reader.GetString(0)] = value;
+                    }
+                }
+            }
+            catch (SqliteException)
+            {
+                // A database from a very old build has no settings table yet. The defaults apply.
+            }
+
+            return (
+                values.GetValueOrDefault("SingleInstanceMode", true),
+                values.GetValueOrDefault("AllowReadOnlySecondInstance", false),
+                values.GetValueOrDefault("CleanupStaleLockFilesOnStartup", true));
+        }
+
+        private static string GetLogFolder() => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            ProductBrand.Name,
+            "Logs");
+
+        private void Report(string title, Exception? exception) =>
+            _fileLogger.CreateLogger("Application").LogError(exception, "{Title}", title);
 
         private static string ResolveSqliteConnectionString(string? connectionString)
             => StartupDatabasePathResolver.ResolveSqliteConnectionString(
                 connectionString,
                 AppContext.BaseDirectory);
 
-        protected override async void OnExit(ExitEventArgs e)
+        protected override void OnExit(ExitEventArgs e)
         {
+            _lifetime.Cancel();
             if (AppHost != null)
             {
-                await AppHost.StopAsync(TimeSpan.FromSeconds(10));
+                AppHost.Services.GetRequiredService<ILogger<App>>().LogInformation("Application closed.");
+
+                // The process ends when this method returns, so the shutdown has to finish here. It runs on a
+                // pool thread to avoid waiting for the interface thread that is blocked by this call.
+                Task.Run(() => AppHost.StopAsync(TimeSpan.FromSeconds(5))).Wait(TimeSpan.FromSeconds(8));
                 AppHost.Dispose();
             }
+
+            _fileLogger.Dispose();
             base.OnExit(e);
         }
     }

@@ -1,3 +1,4 @@
+using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
 using KicsitLibrary.Data;
 using KicsitLibrary.Reports.Models;
@@ -129,8 +130,39 @@ public sealed class NewArrivalsReportDataProvider(KicsitLibraryDbContext context
         CancellationToken cancellationToken = default)
     {
         var arrivals = await Context.NewArrivals.AsNoTracking()
-            .OrderByDescending(item => item.ReceivedDate)
             .ToListAsync(cancellationToken);
+
+        // Every title arrives on its purchase date, so nobody has to keep a second list of new books.
+        arrivals.AddRange((await Context.BookMasters.AsNoTracking()
+                .Select(book => new
+                {
+                    book.UniqueTitleNumber,
+                    book.MaterialType,
+                    book.Title,
+                    Category = book.Category.Name,
+                    Department = book.DepartmentCategory.Name,
+                    Quantity = book.BookCopies.Count(),
+                    book.Supplier,
+                    book.StoreName,
+                    book.BillNumber,
+                    book.PurchaseDate
+                })
+                .ToListAsync(cancellationToken))
+            .Select(book => new NewArrival
+            {
+                ArrivalNumber = book.UniqueTitleNumber,
+                MaterialType = book.MaterialType.ToString(),
+                Title = book.Title,
+                Category = book.Category,
+                DepartmentCategory = book.Department,
+                Quantity = book.Quantity,
+                PurchaseYear = book.PurchaseDate.Year,
+                PurchaseMonth = book.PurchaseDate.Month,
+                Supplier = book.Supplier ?? book.StoreName,
+                InvoiceNumber = book.BillNumber,
+                ReceivedDate = DateTime.SpecifyKind(book.PurchaseDate, DateTimeKind.Local).ToUniversalTime()
+            }));
+        arrivals = arrivals.OrderByDescending(item => item.ReceivedDate).ToList();
         var search = FilterReader.Text(filters, ReportFilterKeys.SearchText);
         var materialType = FilterReader.Text(filters, ReportFilterKeys.MaterialType);
         var category = FilterReader.Text(filters, ReportFilterKeys.Category);
@@ -163,12 +195,18 @@ public sealed class NewArrivalsReportDataProvider(KicsitLibraryDbContext context
             ("ReceivedDate", AsLocalDate(item.ReceivedDate))))
         .ToList();
 
-        return await CreateResultAsync(filters, generatedBy, rows,
-            new Dictionary<string, string>
-            {
-                ["Arrival Records"] = rows.Count.ToString(),
-                ["Total Quantity"] = rows.Sum(row => Convert.ToInt32(row["Quantity"])).ToString()
-            }, cancellationToken);
+        var summary = new Dictionary<string, string>
+        {
+            ["Arrival Records"] = rows.Count.ToString(),
+            ["Total Quantity"] = rows.Sum(row => Convert.ToInt32(row["Quantity"])).ToString()
+        };
+        foreach (var group in rows.GroupBy(row => row["DepartmentCategory"]?.ToString() ?? string.Empty)
+                     .OrderByDescending(group => group.Count()).Take(6))
+        {
+            summary[$"{group.Key} Quantity"] = group.Sum(row => Convert.ToInt32(row["Quantity"])).ToString();
+        }
+
+        return await CreateResultAsync(filters, generatedBy, rows, summary, cancellationToken);
     }
 }
 

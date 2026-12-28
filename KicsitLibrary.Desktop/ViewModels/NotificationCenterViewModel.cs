@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -9,291 +8,186 @@ using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
+using KicsitLibrary.Desktop.Helpers;
+using KicsitLibrary.Desktop.Services;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
-    public partial class NotificationCenterViewModel : ObservableObject
+    public sealed class NotificationRow(NotificationRecord record)
+    {
+        public NotificationRecord Record { get; } = record;
+        public DateTime CreatedOn { get; } = record.CreatedAt.ToLocalTime();
+        public string TypeName { get; } = Labels.Split(record.NotificationType.ToString());
+        public string StateName { get; } = Labels.Split(record.DeliveryState.ToString());
+        public string Channel { get; } = record.Channel == "InApp" ? "In app" : record.Channel;
+        public string Recipient { get; } = record.RecipientName;
+        public string RecipientNumber { get; } = record.RecipientCode;
+        public string Email { get; } = record.RecipientEmail ?? "Missing";
+        public string Subject { get; } = record.Subject;
+        public string Message { get; } = record.Message;
+        public int Attempts { get; } = record.RetryCount;
+        public DateTime? LastAttempt { get; } = record.LastAttemptAt?.ToLocalTime();
+        public DateTime? SentOn { get; } = record.SentAt?.ToLocalTime();
+        public DateTime? ReadOn { get; } = record.ReadAt?.ToLocalTime();
+        public string Problem { get; } = record.Status == NotificationStatus.Sent ? string.Empty : record.FailureReason ?? string.Empty;
+        public bool CanSend => Record.Channel != "InApp" && Record.Status != NotificationStatus.Sent && !Record.ContainsWithheldContent;
+    }
+
+    /// <summary>Counts and tabs of the Notification Center.</summary>
+    public sealed partial class NotificationTab(string name, Func<NotificationRecord, bool> matches) : ObservableObject
+    {
+        public string Name { get; } = name;
+        public Func<NotificationRecord, bool> Matches { get; } = matches;
+
+        [ObservableProperty] private int _count;
+    }
+
+    public partial class NotificationCenterViewModel : PageViewModel, INavigationTarget
     {
         private readonly INotificationService _notificationService;
+        private readonly IEmailDiagnosticsService _emailDiagnostics;
         private readonly IAuthenticationService _authenticationService;
-        private readonly IActivityLogService _logService;
-        private List<NotificationRecord> _allNotifications = [];
+        private IReadOnlyList<NotificationRecord> _all = [];
 
-        public IReadOnlyList<string> ChannelOptions { get; } = ["All", "InApp", "Email", "WhatsApp"];
-        public IReadOnlyList<string> NotificationTypeOptions { get; } =
-            ["All", "BeforeDueDateReminder", "DueDateReminder", "OverdueReminder", "FinePendingReminder", "ReservationAvailableReminder", "ClearancePendingReminder"];
-        public IReadOnlyList<string> StatusOptions { get; } = ["All", "Pending", "Failed", "Sent"];
-        public IReadOnlyList<string> MemberTypeOptions { get; } = ["All", "Student", "FacultyStaff"];
+        public PagedList<NotificationRow> Notifications { get; } = new();
+        public IReadOnlyList<NotificationTab> Tabs { get; } =
+        [
+            new("Pending", item => item.DeliveryState is NotificationDeliveryState.Pending or NotificationDeliveryState.Queued),
+            new("Sent", item => item.DeliveryState == NotificationDeliveryState.Sent),
+            new("Failed", item => item.DeliveryState is NotificationDeliveryState.Failed or NotificationDeliveryState.RetryPending or NotificationDeliveryState.SmtpNotConfigured),
+            new("Missing email", item => item.DeliveryState == NotificationDeliveryState.MissingEmail),
+            new("All", _ => true)
+        ];
+        public IReadOnlyList<string> ChannelOptions { get; } = [MemberOptions.Any, "In app", "Email", "SMS", "WhatsApp"];
+        public IReadOnlyList<string> TypeOptions { get; } =
+            [MemberOptions.Any, .. Enum.GetNames<NotificationType>().Select(Labels.Split)];
 
-        [ObservableProperty] private ObservableCollection<NotificationRecord> _notifications = new();
-        [ObservableProperty] private NotificationRecord? _selectedNotification;
+        [ObservableProperty] private NotificationTab _selectedTab;
         [ObservableProperty] private string _searchText = string.Empty;
-        [ObservableProperty] private string _selectedChannel = "All";
-        [ObservableProperty] private string _selectedNotificationType = "All";
-        [ObservableProperty] private string _selectedStatus = "All";
-        [ObservableProperty] private string _selectedMemberType = "All";
+        [ObservableProperty] private string _selectedChannel = MemberOptions.Any;
+        [ObservableProperty] private string _selectedType = MemberOptions.Any;
         [ObservableProperty] private DateTime? _fromDate;
         [ObservableProperty] private DateTime? _toDate;
-        [ObservableProperty] private string _statusMessage = string.Empty;
-        [ObservableProperty] private string _errorMessage = string.Empty;
-        [ObservableProperty] private bool _isBusy;
-        [ObservableProperty] private int _totalPending;
-        [ObservableProperty] private int _totalSent;
-        [ObservableProperty] private int _totalFailed;
-        [ObservableProperty] private int _totalRetried;
+        [ObservableProperty] private string _emailState = string.Empty;
+        [ObservableProperty] private bool _isEmailReady;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasSelection))]
+        [NotifyCanExecuteChangedFor(nameof(SendSelectedCommand))]
+        [NotifyCanExecuteChangedFor(nameof(MarkAsReadCommand))]
+        private NotificationRow? _selectedNotification;
+
+        public bool HasSelection => SelectedNotification != null;
 
         public NotificationCenterViewModel(
             INotificationService notificationService,
-            IAuthenticationService authenticationService,
-            IActivityLogService logService)
+            IEmailDiagnosticsService emailDiagnostics,
+            IAuthenticationService authenticationService)
         {
             _notificationService = notificationService ?? throw new ArgumentNullException(nameof(notificationService));
+            _emailDiagnostics = emailDiagnostics ?? throw new ArgumentNullException(nameof(emailDiagnostics));
             _authenticationService = authenticationService ?? throw new ArgumentNullException(nameof(authenticationService));
-            _logService = logService ?? throw new ArgumentNullException(nameof(logService));
-            _ = RefreshAsync();
+            _selectedTab = Tabs[0];
         }
 
+        public Task OnNavigatedToAsync(object? parameter) => RefreshAsync();
+
+        partial void OnSelectedTabChanged(NotificationTab value) => ApplyFilters();
         partial void OnSearchTextChanged(string value) => ApplyFilters();
         partial void OnSelectedChannelChanged(string value) => ApplyFilters();
-        partial void OnSelectedNotificationTypeChanged(string value) => ApplyFilters();
-        partial void OnSelectedStatusChanged(string value) => ApplyFilters();
-        partial void OnSelectedMemberTypeChanged(string value) => ApplyFilters();
+        partial void OnSelectedTypeChanged(string value) => ApplyFilters();
         partial void OnFromDateChanged(DateTime? value) => ApplyFilters();
         partial void OnToDateChanged(DateTime? value) => ApplyFilters();
 
         [RelayCommand]
-        public async Task RefreshAsync()
+        public Task RefreshAsync() => RunAsync(LoadAsync, "The notifications could not be loaded.");
+
+        private async Task LoadAsync()
         {
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
+            _all = await _notificationService.GetNotificationsAsync();
+            foreach (var tab in Tabs)
             {
-                _allNotifications = (await _notificationService.GetNotificationsAsync()).ToList();
-                ApplyFilters();
-                UpdateCounts();
-                StatusMessage = $"Loaded {_allNotifications.Count} notification record(s).";
-                await _logService.LogActivityAsync(
-                    "Notifications Refreshed",
-                    StatusMessage,
-                    CurrentUserId);
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Unable to load notifications: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
-
-        [RelayCommand]
-        private async Task SendSelectedEmailAsync()
-        {
-            if (SelectedNotification == null)
-            {
-                ErrorMessage = "Select an email notification record first.";
-                return;
+                tab.Count = _all.Count(tab.Matches);
             }
 
-            await RunDeliveryOperationAsync(
-                () => _notificationService.SendNotificationAsync(
-                    SelectedNotification.Id,
-                    CurrentUserId),
-                "Send selected email");
-        }
-
-        [RelayCommand]
-        private async Task RetrySelectedAsync()
-        {
-            if (SelectedNotification == null)
-            {
-                ErrorMessage = "Select a notification record first.";
-                return;
-            }
-
-            await RunDeliveryOperationAsync(
-                () => _notificationService.RetryNotificationRecordAsync(
-                    SelectedNotification.Id,
-                    CurrentUserId),
-                "Retry selected email");
-        }
-
-        [RelayCommand]
-        private async Task SendAllPendingEmailsAsync()
-        {
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
-            {
-                var result = await _notificationService.SendPendingEmailNotificationsAsync(CurrentUserId);
-                await RefreshAsync();
-                StatusMessage = result.Message;
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Pending email processing failed: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
-
-        [RelayCommand]
-        private async Task ValidateEmailSettingsAsync()
-        {
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
-            {
-                var result = await _notificationService.ValidateEmailSettingsAsync();
-                StatusMessage = result.Message;
-                if (!result.IsValid)
-                {
-                    ErrorMessage = result.Message;
-                }
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Email settings validation failed: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
-
-        [RelayCommand]
-        private async Task MarkSelectedAsReadAsync()
-        {
-            if (SelectedNotification == null)
-            {
-                ErrorMessage = "Select a notification record first.";
-                return;
-            }
-
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
-            {
-                var updated = await _notificationService.MarkAsReadAsync(
-                    SelectedNotification.Id,
-                    CurrentUserId);
-                StatusMessage = $"Notification {updated.Id} marked as read.";
-                await RefreshAsync();
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Unable to mark notification as read: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
-
-        [RelayCommand]
-        private async Task ClearFiltersAsync()
-        {
-            SearchText = string.Empty;
-            SelectedChannel = "All";
-            SelectedNotificationType = "All";
-            SelectedStatus = "All";
-            SelectedMemberType = "All";
-            FromDate = null;
-            ToDate = null;
             ApplyFilters();
-            await _logService.LogActivityAsync(
-                "Notification Filters Cleared",
-                "Notification center filters were reset.",
-                CurrentUserId);
+            var email = await _emailDiagnostics.GetStatusAsync();
+            EmailState = email.State;
+            IsEmailReady = email.IsReady;
         }
 
         private void ApplyFilters()
         {
-            IEnumerable<NotificationRecord> query = _allNotifications;
-            var search = SearchText.Trim();
-            if (!string.IsNullOrWhiteSpace(search))
+            if (SelectedTab is null)
             {
-                query = query.Where(notification =>
-                    notification.RecipientName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    notification.RecipientCode.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    (notification.RecipientEmail?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                    notification.Subject.Contains(search, StringComparison.OrdinalIgnoreCase));
+                return;
             }
 
-            if (SelectedChannel != "All")
-            {
-                query = query.Where(notification => notification.Channel == SelectedChannel);
-            }
-
-            if (SelectedNotificationType != "All")
-            {
-                query = query.Where(notification =>
-                    notification.NotificationType.ToString() == SelectedNotificationType);
-            }
-
-            if (SelectedStatus != "All")
-            {
-                query = query.Where(notification => notification.Status.ToString() == SelectedStatus);
-            }
-
-            if (SelectedMemberType != "All")
-            {
-                query = query.Where(notification =>
-                    notification.MemberType.ToString() == SelectedMemberType);
-            }
-
-            if (FromDate.HasValue)
-            {
-                query = query.Where(notification => notification.CreatedAt.Date >= FromDate.Value.Date);
-            }
-
-            if (ToDate.HasValue)
-            {
-                query = query.Where(notification => notification.CreatedAt.Date <= ToDate.Value.Date);
-            }
-
-            Notifications = new ObservableCollection<NotificationRecord>(query);
+            var selectedId = SelectedNotification?.Record.Id;
+            var term = SearchText.Trim();
+            Notifications.Load(_all
+                .Where(SelectedTab.Matches)
+                .Select(item => new NotificationRow(item))
+                .Where(item =>
+                    (SelectedChannel == MemberOptions.Any || item.Channel == SelectedChannel) &&
+                    (SelectedType == MemberOptions.Any || item.TypeName == SelectedType) &&
+                    (FromDate == null || item.CreatedOn.Date >= FromDate.Value.Date) &&
+                    (ToDate == null || item.CreatedOn.Date <= ToDate.Value.Date) &&
+                    (term.Length == 0 ||
+                     new[] { item.Recipient, item.RecipientNumber, item.Email, item.Subject }
+                         .Any(text => text.Contains(term, StringComparison.OrdinalIgnoreCase)))));
+            SelectedNotification = Notifications.Items.FirstOrDefault(item => item.Record.Id == selectedId);
         }
 
-        private async Task RunDeliveryOperationAsync(
-            Func<Task<NotificationDeliveryResult>> operation,
-            string operationName)
+        [RelayCommand]
+        private void ClearFilters()
         {
-            IsBusy = true;
-            ErrorMessage = string.Empty;
-            try
-            {
-                var result = await operation();
-                await RefreshAsync();
-                StatusMessage = $"{operationName}: {result.Message}";
-                if (!result.Succeeded)
-                {
-                    ErrorMessage = result.Message;
-                }
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"{operationName} failed: {ex.Message}";
-            }
-            finally
-            {
-                IsBusy = false;
-            }
+            SearchText = string.Empty;
+            SelectedChannel = SelectedType = MemberOptions.Any;
+            FromDate = ToDate = null;
         }
 
-        private void UpdateCounts()
+        private bool CanSendSelected() => SelectedNotification?.CanSend == true;
+
+        [RelayCommand(CanExecute = nameof(CanSendSelected))]
+        private Task SendSelectedAsync() => RunAsync(async () =>
         {
-            TotalPending = _allNotifications.Count(notification =>
-                notification.Status == NotificationStatus.Pending);
-            TotalSent = _allNotifications.Count(notification =>
-                notification.Status == NotificationStatus.Sent);
-            TotalFailed = _allNotifications.Count(notification =>
-                notification.Status == NotificationStatus.Failed);
-            TotalRetried = _allNotifications.Count(notification => notification.RetryCount > 0);
-        }
+            var result = await _notificationService.RetryNotificationRecordAsync(SelectedNotification!.Record.Id, CurrentUserId);
+            await LoadAsync();
+            Report(result.Succeeded, "The message was accepted for delivery.", $"The message was not sent. {result.Message}");
+        }, "The message was not sent.");
+
+        [RelayCommand]
+        private Task SendAllPendingAsync() =>
+            RunBatchAsync(() => _notificationService.SendPendingEmailNotificationsAsync(CurrentUserId));
+
+        [RelayCommand]
+        private Task RetryFailedAsync() =>
+            RunBatchAsync(() => _notificationService.RetryFailedEmailNotificationsAsync(CurrentUserId));
+
+        private Task RunBatchAsync(Func<Task<NotificationBatchDeliveryResult>> send) => RunAsync(async () =>
+        {
+            var result = await send();
+            await LoadAsync();
+            Report(result.FailedCount == 0, result.Message);
+        }, "The emails were not sent.");
+
+        [RelayCommand]
+        private Task ValidateEmailSettingsAsync() => RunAsync(async () =>
+        {
+            var result = await _emailDiagnostics.ValidateConfigurationAsync();
+            Report(result.IsValid, result.Message);
+        }, "The email settings could not be checked.");
+
+        private bool CanMarkAsRead() => SelectedNotification is { ReadOn: null };
+
+        [RelayCommand(CanExecute = nameof(CanMarkAsRead))]
+        private Task MarkAsReadAsync() => RunAsync(async () =>
+        {
+            await _notificationService.MarkAsReadAsync(SelectedNotification!.Record.Id, CurrentUserId);
+            await LoadAsync();
+            StatusMessage = "The notification was marked as read.";
+        }, "The notification was not changed.");
 
         private int? CurrentUserId => _authenticationService.CurrentUser?.Id;
     }

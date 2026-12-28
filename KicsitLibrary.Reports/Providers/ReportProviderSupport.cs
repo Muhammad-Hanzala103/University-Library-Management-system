@@ -15,6 +15,7 @@ namespace KicsitLibrary.Reports.Providers
     internal static class ReportKeys
     {
         public const string Catalog = "catalog";
+        public const string UniqueTitles = "unique-titles";
         public const string IssuedBooks = "issued-books";
         public const string OverdueBooks = "overdue-books";
         public const string Fines = "fines";

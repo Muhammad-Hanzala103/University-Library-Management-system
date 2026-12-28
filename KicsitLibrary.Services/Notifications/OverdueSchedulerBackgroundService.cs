@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Core.Models;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -9,7 +10,7 @@ namespace KicsitLibrary.Services.Notifications
 {
     public sealed class OverdueSchedulerBackgroundService : BackgroundService
     {
-        private static readonly TimeSpan DisabledPollingInterval =
+        private static readonly TimeSpan PollingInterval =
             TimeSpan.FromSeconds(30);
 
         private readonly IOverdueSchedulerService _schedulerService;
@@ -27,6 +28,10 @@ namespace KicsitLibrary.Services.Notifications
                 throw new ArgumentNullException(nameof(startupSignal));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
+
+        internal static bool IsDue(OverdueSchedulerStatus status, DateTime utcNow) =>
+            status.LastRunAt is not { } lastRun ||
+            utcNow - lastRun >= TimeSpan.FromMinutes(Math.Max(1, status.IntervalMinutes));
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
@@ -54,13 +59,10 @@ namespace KicsitLibrary.Services.Notifications
                             }
                         }
 
-                        var delay = status.Enabled
-                            ? TimeSpan.FromMinutes(status.IntervalMinutes)
-                            : DisabledPollingInterval;
-                        await Task.Delay(delay, stoppingToken);
-
+                        // Polling lets a changed interval or an enabled switch take effect at once.
+                        await Task.Delay(PollingInterval, stoppingToken);
                         status = await _schedulerService.GetStatusAsync(stoppingToken);
-                        if (status.Enabled)
+                        if (status.Enabled && IsDue(status, DateTime.UtcNow))
                         {
                             await _schedulerService.RunAsync(
                                 cancellationToken: stoppingToken);
@@ -75,7 +77,7 @@ namespace KicsitLibrary.Services.Notifications
                         _logger.LogError(
                             ex,
                             "The overdue scheduler loop iteration failed; it will retry.");
-                        await Task.Delay(DisabledPollingInterval, stoppingToken);
+                        await Task.Delay(PollingInterval, stoppingToken);
                     }
                 }
             }

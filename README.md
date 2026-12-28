@@ -59,25 +59,28 @@ The project is structured as a clean 6-project C# solution:
 * `KicsitLibrary.Tests`: Isolated xUnit integration tests.
 
 ## 8. Modules
-* **Dashboard**: Key statistics showing catalog count, active issues, damaged books, and registration totals.
-* **Book Catalog**: CRUD views for authors, publishers, categories, and physical copies.
-* **Issue & Receive Material**: Circulation workflow verifying eligibility and executing checkout/return.
-* **Library Clearance**: Audits members for active obligations and generates PDF certificates.
-* **Backup & Restore**: Controls to schedule automatic backups, stage restores, and clear lock files.
-* **Documents**: Managed repository for official library rules, rates, and policies.
-* **Settings**: Administration controls for fine policies, SMTP details, and folder mappings.
+* **Dashboard**: Overdue loans, unpaid fines, held copies, catalog and member totals.
+* **Book Catalog**: Titles, authors, publishers, departments, categories and physical copies, with optional lookup by ISBN. Authors that were entered twice can be merged.
+* **Racks and Shelves**: Places of each library, created for many racks at once and shown when material is issued.
+* **Barcode Labels**: Code 39 labels for A4 sticker sheets and label printers.
+* **Import from Excel**: Books, students, faculty and staff from Excel or CSV, checked before anything is saved.
+* **Issue and Receive Material**: Eligibility check, loans, renewals, returns, fines and slips. Students and faculty have their own loan period.
+* **Reservations**: Waiting queue, copies held for pickup and pickup emails.
+* **Overdue Reminders, Fines and Notifications**: Reminders, payments, waivers and receipts, and the delivery state of every email.
+* **Members**: Students with frozen and left status and semester promotion, faculty and staff, visitors, visitor feedback and library clearance with a PDF certificate.
+* **Management**: Inventory, stock verification, audit records, documents, reports and activity logs.
+* **System**: Settings, users and approvals, backup and restore.
 
 ## 9. Database and Runtime Storage
-The database remains a local SQLite file (`KicsitLibrary.db`).
-* **Development Mode**: Resolves relative to the application base directory (`UseReleaseDataRoot=False`).
-* **Release Mode**: Relocates to the user's secure `%LOCALAPPDATA%\Ilm-o-Kutub System` directory (`UseReleaseDataRoot=True`), protecting it from write restrictions inside `Program Files`.
+The database is one local SQLite file, `KicsitLibrary.db`, beside the program. If the program folder cannot be written, a new installation keeps it in `%LOCALAPPDATA%\Ilm-o-Kutub System`. Databases of earlier versions are upgraded at startup after a copy was saved.
 
 ## 10. Security and Authorization
-* **Password Hashing**: PBKDF2 hashing via `IPasswordHasher` prevents plain-text exposure in the database.
-* **Role-Based Access Control**: Standardized permissions for Super Admin, Admin, Librarian, Assistant, Auditor, and Viewer roles.
-* **Credential Protection**: Dynamic SMTP configurations are backing database rows; no credentials or passwords are committed in source control.
-* **Default Account Policy**: Seeded demo accounts are created during first-run database initialization. Passwords must be changed before any production or campus-wide deployment.
-* **SMTP Masking**: Sensitive settings (SMTP password, credentials) are masked in all activity logs, settings exports, and UI displays.
+* **Passwords**: Stored as PBKDF2 hashes. One time codes and reset codes are hashed as well and expire.
+* **Sign in**: Lockout after repeated wrong passwords, optional two factor codes by email, and optional Microsoft or Google sign in for approved accounts.
+* **Account requests**: Every request waits for an administrator, who also assigns the role.
+* **Roles**: Super Admin, Admin, Librarian, Assistant, Auditor, Viewer and member accounts see only the pages they may use, and the services check the permission again.
+* **Secrets**: SMTP and service passwords are encrypted with Windows DPAPI and are masked in the application, exports and logs.
+* **Built in accounts**: Created at the first start. Their passwords must be changed before real use.
 
 ## 11. Backup and Restore
 * **Online Backups**: Uses the SQLite native backup API, capturing active transaction snapshots safely.
@@ -85,7 +88,7 @@ The database remains a local SQLite file (`KicsitLibrary.db`).
 * **Staged Restore**: A database restore stages the candidate file, writes sidecar metadata, and prompts the user to restart, applying the changes before EF Core boots.
 
 ## 12. Reports and Analytics
-Generates 16 distinct administrative reports:
+Generates 17 distinct administrative reports:
 * Output formats include raw CSV, styled Excel (via ClosedXML), and lightweight PDF files.
 * Files default to timestamped, non-overwriting locations under the user's `Documents` folder.
 
@@ -95,9 +98,10 @@ Generates 16 distinct administrative reports:
 * Displays explicit status updates during runtime data root resolved checks, restore processing, and database seeding.
 
 ## 14. Testing Summary
-* **Total Automated Tests**: 305 integration tests.
-* **Execution**: Run in isolated temporary environments using `%TEMP%` directories.
-* **Verification Status**: All 305 tests pass successfully with 0 errors and 0 warnings.
+* **Automated tests**: 467, each with its own temporary database.
+* **Linux**: 447 pass. Eight depend on file locks and path rules of Windows.
+* **Wine**: 454 pass. One needs PowerShell and passes on Linux with PowerShell 7.
+* **Real Windows**: Not run yet for this version.
 
 ## 15. Build and Run Instructions
 To restore, compile, and run the project locally:
@@ -116,8 +120,7 @@ dotnet run --project KicsitLibrary.Desktop
 ```
 
 ## 16. Deployment and Packaging
-* **Immediate University Demo**: Use framework-dependent **Portable Publish** by copying compiled binaries from the build directory.
-* **Campus Rollout**: Recommended signed **ClickOnce** installer using Visual Studio publish profiles. Automated updates are polled before launch from the intranet UNC path or web server.
+`scripts/deployment_smoke_test.ps1 -SelfContained -Zip` creates a ZIP file that runs without installing .NET. See `INSTALLATION GUIDE.md`.
 
 ## 17. Screenshots Placeholder Section
 Place local screenshots in this directory with the following naming:
@@ -136,12 +139,16 @@ Place local screenshots in this directory with the following naming:
 * [ ] **Backup Creation**: Create a manual backup and verify the integrity checks pass.
 
 ## 19. Known Limitations
-* **Local-Only Database**: SQLite is locally configured; cloud sync (Supabase Sync) remains planned but deferred.
-* **Unsigned Profile**: Production ClickOnce packages require a certificate issued by the University CA (self-signed test certificates are for development only).
+* The application works on one computer at a time.
+* All data is local. There is no cloud sync.
+* The program is not signed and has no installer.
+* The full list is in `KNOWN ISSUES.md`.
 
 ## 20. Future Enhancements
-* **Cloud Sync Integration**: Real-time replication of SQLite transaction history to remote Postgres servers.
-* **Credentials Encryption**: Implementing Windows Data Protection API (DPAPI) to encrypt SMTP settings in the database.
+* Use on several computers with a database server.
+* Print layout for library cards.
+* Holidays that do not count for fines.
+* Online catalog for students.
 
 ## 21. Team Members
 * Muhammad Hanzala (232201020)

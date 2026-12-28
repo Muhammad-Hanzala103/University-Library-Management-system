@@ -1,4 +1,5 @@
 using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Core.Models;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -9,8 +10,12 @@ public sealed class AutomaticBackupBackgroundService(
     AutomaticBackupStartupSignal startupSignal,
     ILogger<AutomaticBackupBackgroundService> logger) : BackgroundService
 {
-    private static readonly TimeSpan DisabledPollingInterval =
+    private static readonly TimeSpan PollingInterval =
         TimeSpan.FromSeconds(30);
+
+    internal static bool IsDue(AutomaticBackupStatus status, DateTime utcNow) =>
+        status.LastRunAt is not { } lastRun ||
+        utcNow - lastRun >= TimeSpan.FromHours(Math.Max(1, status.IntervalHours));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -39,13 +44,12 @@ public sealed class AutomaticBackupBackgroundService(
                         }
                     }
 
-                    var delay = status.Enabled
-                        ? TimeSpan.FromHours(status.IntervalHours)
-                        : DisabledPollingInterval;
-                    await Task.Delay(delay, stoppingToken);
+                    // The interval counts from the last run, so closing the application every
+                    // evening cannot postpone the backup forever.
+                    await Task.Delay(PollingInterval, stoppingToken);
                     status = await schedulerService.GetSchedulerStatusAsync(
                         stoppingToken);
-                    if (status.Enabled)
+                    if (status.Enabled && IsDue(status, DateTime.UtcNow))
                     {
                         await schedulerService.RunScheduledBackupAsync(
                             stoppingToken);
@@ -62,7 +66,7 @@ public sealed class AutomaticBackupBackgroundService(
                         ex,
                         "The automatic backup scheduler iteration failed; it will retry.");
                     await Task.Delay(
-                        DisabledPollingInterval,
+                        PollingInterval,
                         stoppingToken);
                 }
             }

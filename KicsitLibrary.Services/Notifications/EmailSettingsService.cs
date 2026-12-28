@@ -22,17 +22,18 @@ namespace KicsitLibrary.Services.Notifications
         public async Task<EmailTransportOptions> GetOptionsAsync()
         {
             var values = await _context.SystemSettings
+                .AsNoTracking()
                 .Where(setting => setting.Group == "Notifications")
                 .ToDictionaryAsync(setting => setting.Key, setting => setting.Value);
 
             return new EmailTransportOptions
             {
-                Host = Get(values, "SmtpHost"),
+                Host = Get(values, "SmtpHost").Trim(),
                 Port = ParsePositiveInteger(Get(values, "SmtpPort"), 587),
                 UseSsl = ParseBoolean(Get(values, "SmtpUseSsl"), true),
-                User = Get(values, "SmtpUser"),
-                Password = Get(values, "SmtpPassword"),
-                FromEmail = Get(values, "SmtpFromEmail"),
+                User = Get(values, "SmtpUser").Trim(),
+                Password = NormalizePassword(Get(values, "SmtpHost"), Get(values, "SmtpPassword")),
+                FromEmail = Get(values, "SmtpFromEmail").Trim(),
                 FromName = Get(values, "SmtpFromName", ProductBrand.Name),
                 EmailNotificationEnabled = ParseBoolean(
                     Get(values, "EmailNotificationEnabled"),
@@ -51,27 +52,10 @@ namespace KicsitLibrary.Services.Notifications
                 return Invalid(options, "Email notifications are disabled.");
             }
 
-            var missing = new List<string>();
-            if (string.IsNullOrWhiteSpace(options.Host))
+            var problem = DescribeProblem(options);
+            if (problem != null)
             {
-                missing.Add("SmtpHost");
-            }
-            if (string.IsNullOrWhiteSpace(options.User))
-            {
-                missing.Add("SmtpUser");
-            }
-            if (string.IsNullOrWhiteSpace(options.Password))
-            {
-                missing.Add("SmtpPassword");
-            }
-            if (string.IsNullOrWhiteSpace(options.FromEmail))
-            {
-                missing.Add("SmtpFromEmail");
-            }
-
-            if (missing.Count > 0)
-            {
-                return Invalid(options, $"Missing email setting(s): {string.Join(", ", missing)}.");
+                return Invalid(options, problem);
             }
 
             return new EmailSettingsValidationResult
@@ -81,6 +65,37 @@ namespace KicsitLibrary.Services.Notifications
                 Message = "Email settings are configured.",
                 Options = options
             };
+        }
+
+        /// <summary>Returns the first configuration problem, or null when delivery can be attempted.</summary>
+        public static string? DescribeProblem(EmailTransportOptions options)
+        {
+            var missing = new List<string>();
+            if (string.IsNullOrWhiteSpace(options.Host))
+            {
+                missing.Add("SMTP host");
+            }
+            if (string.IsNullOrWhiteSpace(options.User))
+            {
+                missing.Add("user name");
+            }
+            if (string.IsNullOrWhiteSpace(options.Password))
+            {
+                missing.Add("password");
+            }
+            if (string.IsNullOrWhiteSpace(options.FromEmail))
+            {
+                missing.Add("from email");
+            }
+
+            if (missing.Count > 0)
+            {
+                return $"Missing email setting(s): {string.Join(", ", missing)}.";
+            }
+
+            return options.FromEmail.Contains('@') && !options.FromEmail.Contains(' ')
+                ? null
+                : "Missing email setting(s): a valid sender address.";
         }
 
         private static EmailSettingsValidationResult Invalid(
@@ -95,6 +110,12 @@ namespace KicsitLibrary.Services.Notifications
                 Options = options
             };
         }
+
+        /// <summary>Google shows app passwords in groups of four. The spaces are not part of the password.</summary>
+        private static string NormalizePassword(string host, string password) =>
+            host.Contains("gmail", StringComparison.OrdinalIgnoreCase)
+                ? password.Replace(" ", string.Empty)
+                : password;
 
         private static string Get(
             IReadOnlyDictionary<string, string> values,

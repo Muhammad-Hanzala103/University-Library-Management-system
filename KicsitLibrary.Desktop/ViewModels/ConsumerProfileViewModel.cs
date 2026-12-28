@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
 using KicsitLibrary.Core.Interfaces;
@@ -12,11 +13,19 @@ using KicsitLibrary.Desktop.Helpers;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
-    public partial class ConsumerProfileViewModel : ObservableObject
+    public partial class ConsumerProfileViewModel : ObservableObject, IDialogViewModel
     {
         private readonly IConsumerService _consumerService;
         private readonly int _memberId;
         private readonly MemberType _memberType;
+
+        public event Action<bool>? CloseRequested;
+
+        [RelayCommand]
+        private void Close() => CloseRequested?.Invoke(false);
+
+        [ObservableProperty] private int _overdueCount;
+        [ObservableProperty] private decimal _outstandingFines;
 
         // Details Display
         [ObservableProperty] private string _memberName = string.Empty;
@@ -35,8 +44,8 @@ namespace KicsitLibrary.Desktop.ViewModels
         [ObservableProperty] private string _statusDisplay = "Active";
 
         // Lists
-        [ObservableProperty] private ObservableCollection<IssueRecord> _activeIssues = new();
-        [ObservableProperty] private ObservableCollection<IssueRecord> _returnHistory = new();
+        [ObservableProperty] private ObservableCollection<MemberLoanRow> _activeIssues = new();
+        [ObservableProperty] private ObservableCollection<MemberLoanRow> _returnHistory = new();
         [ObservableProperty] private ObservableCollection<Fine> _fines = new();
         [ObservableProperty] private ObservableCollection<Reservation> _reservations = new();
 
@@ -77,13 +86,13 @@ namespace KicsitLibrary.Desktop.ViewModels
                         MemberTypeDisplay = "Student";
                         ProgramOrDesignationLabel = "Program / Batch";
                         ProgramOrDesignationValue = $"{student.Program} ({student.Batch})";
-                        ClearanceDisplay = student.ClearanceStatus.ToString();
+                        ClearanceDisplay = DescribeClearance(student.ClearanceStatus);
                         Email = student.Email;
                         Phone = student.Phone;
                         Cnic = string.IsNullOrWhiteSpace(student.CNIC) ? "N/A" : KicsitLibrary.Core.Helpers.LibraryValidator.FormatCnic(student.CNIC);
                         Address = student.Address;
                         PhotoPath = student.PhotoPath ?? string.Empty;
-                        StatusDisplay = student.ActiveStatus ? "Active" : "Inactive";
+                        StatusDisplay = student.AccountStateText;
                     }
                 }
                 else
@@ -99,7 +108,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                         MemberTypeDisplay = fs.FacultyType.ToString();
                         ProgramOrDesignationLabel = "Designation";
                         ProgramOrDesignationValue = fs.Designation;
-                        ClearanceDisplay = fs.ActiveStatus ? "Cleared" : "Suspended";
+                        ClearanceDisplay = DescribeClearance(fs.ClearanceStatus);
                         Email = fs.Email;
                         Phone = fs.Phone;
                         Cnic = string.IsNullOrWhiteSpace(fs.CNIC) ? "N/A" : KicsitLibrary.Core.Helpers.LibraryValidator.FormatCnic(fs.CNIC);
@@ -127,9 +136,9 @@ namespace KicsitLibrary.Desktop.ViewModels
                 var issues = await _consumerService.GetBorrowingHistoryAsync(_memberId, _memberType);
                 ActiveIssues.Clear();
                 ReturnHistory.Clear();
-                foreach (var issue in issues)
+                foreach (var issue in issues.Select(record => new MemberLoanRow(record)))
                 {
-                    if (issue.ReceiveRecord == null)
+                    if (issue.ReturnedOn == null)
                     {
                         ActiveIssues.Add(issue);
                     }
@@ -146,6 +155,9 @@ namespace KicsitLibrary.Desktop.ViewModels
                     Fines.Add(fine);
                 }
 
+                OverdueCount = ActiveIssues.Count(issue => issue.DaysOverdue > 0);
+                OutstandingFines = Fines.Sum(fine => fine.RemainingAmount);
+
                 var reservationRecords = await _consumerService.GetReservationHistoryAsync(_memberId, _memberType);
                 Reservations.Clear();
                 foreach (var res in reservationRecords)
@@ -155,12 +167,34 @@ namespace KicsitLibrary.Desktop.ViewModels
             }
             catch (Exception ex)
             {
-                ErrorMessage = $"Failed to load consumer profile: {ex.Message}";
+                ErrorMessage = $"The profile could not be loaded. {ex.Message}";
             }
             finally
             {
                 IsBusy = false;
             }
         }
+
+        private static string DescribeClearance(ClearanceStatus status) =>
+            status == ClearanceStatus.Cleared ? "Cleared" : "Not cleared";
+    }
+
+    /// <summary>One loan in a member profile, with local dates and the current state.</summary>
+    public sealed class MemberLoanRow(IssueRecord issue)
+    {
+        public int IssueId { get; } = issue.Id;
+        public string IssueNumber { get; } = issue.IssueNumber;
+        public string AccessionNumber { get; } = issue.AccessionNumber;
+        public string Title { get; } = issue.BookCopy?.BookMaster?.Title ?? string.Empty;
+        public DateTime IssuedOn { get; } = issue.IssueDate.ToLocalTime();
+        public DateTime DueOn { get; } = issue.ExpectedReturnDate.ToLocalTime();
+        public DateTime? ReturnedOn { get; } = issue.ReceiveRecord?.ReceiveDate.ToLocalTime();
+        public int DaysOverdue { get; } = KicsitLibrary.Core.Helpers.OverdueCalculator.CalculateOverdueDaysFromUtc(
+            issue.ExpectedReturnDate,
+            issue.ReceiveRecord?.ReceiveDate ?? DateTime.UtcNow);
+        public string State => ReturnedOn != null
+            ? DaysOverdue > 0 ? $"Returned {DaysOverdue} day(s) late" : "Returned"
+            : DaysOverdue > 0 ? $"{DaysOverdue} day(s) overdue" : RenewalCount > 0 ? $"Renewed {RenewalCount} time(s)" : "On loan";
+        public int RenewalCount { get; } = issue.RenewalCount;
     }
 }
