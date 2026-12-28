@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Desktop.Services;
 
@@ -21,10 +22,16 @@ namespace KicsitLibrary.Desktop.ViewModels
         public string Authors { get; } = string.Join(", ", copy.BookMaster.BookAuthors.Select(item => item.Author?.Name).Where(name => name != null));
         public string MaterialType => Copy.BookMaster.MaterialType.ToString();
         public string Publisher => Copy.BookMaster.Publisher?.Name ?? "Not recorded";
-        public string Edition => string.IsNullOrWhiteSpace(Copy.BookMaster.Edition) ? "Not recorded" : Copy.BookMaster.Edition;
-        public string Location { get; } = string.Join(", ", new[] { copy.RackNumber, copy.ShelfNumber }.Where(text => !string.IsNullOrWhiteSpace(text)));
+        public string Edition => string.IsNullOrWhiteSpace(Copy.BookMaster.Edition) ? "None" : Copy.BookMaster.Edition;
+        public string Location { get; } = DescribePlace(copy);
         public string Status => Copy.AvailabilityStatus == BookStatus.Available ? "Available" : Copy.AvailabilityStatus.ToString();
         public bool CanIssue => BlockReason == null;
+
+        private static string DescribePlace(BookCopy copy)
+        {
+            var place = ShelfPlace.Describe(copy.LibraryName, copy.RackNumber, copy.ShelfNumber, copy.RowNumber);
+            return place.Length > 0 ? place : string.IsNullOrWhiteSpace(copy.Location) ? "Not recorded" : copy.Location;
+        }
     }
 
     public partial class IssueMaterialViewModel : PageViewModel, INavigationTarget
@@ -65,7 +72,7 @@ namespace KicsitLibrary.Desktop.ViewModels
 
         [ObservableProperty] private string _loanSummary = string.Empty;
         [ObservableProperty] private string _fineSummary = string.Empty;
-        [ObservableProperty] private string _dueDate = string.Empty;
+        [ObservableProperty] private DateTime? _dueDate;
 
         [ObservableProperty]
         [NotifyCanExecuteChangedFor(nameof(IssueMaterialCommand))]
@@ -102,8 +109,11 @@ namespace KicsitLibrary.Desktop.ViewModels
             };
         }
 
-        public Task OnNavigatedToAsync(object? parameter) => RunAsync(async () =>
-            DueDate = DateTime.Today.AddDays(await _circulationService.GetIssueDaysAsync()).ToString("dd-MMM-yyyy"),
+        public Task OnNavigatedToAsync(object? parameter) => ResetDueDateAsync();
+
+        /// <summary>Students and faculty have different loan periods. Staff may still choose another day.</summary>
+        private Task ResetDueDateAsync() => RunAsync(async () =>
+            DueDate = DateTime.Today.AddDays(await _circulationService.GetIssueDaysAsync(SelectedCategory.Type)),
             "The loan period could not be read.");
 
         // ==========================================
@@ -116,6 +126,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                 // A number belongs to one category only, so an earlier member must never stay selected.
                 MemberSearch = MemberNumber = string.Empty;
                 ForgetMember();
+                _ = ResetDueDateAsync();
             }
         }
 
@@ -320,6 +331,12 @@ namespace KicsitLibrary.Desktop.ViewModels
         private Task IssueMaterialAsync() => RunAsync(async () =>
         {
             var member = Member!;
+            if (DueDate is not { } dueDate || dueDate.Date < DateTime.Today)
+            {
+                ErrorMessage = "Choose a due date from today on.";
+                return;
+            }
+
             var userId = _authService.RequireUserId();
             var issued = new List<IssueRecord>();
             var failures = new List<string>();
@@ -327,7 +344,7 @@ namespace KicsitLibrary.Desktop.ViewModels
             {
                 try
                 {
-                    issued.Add(await _circulationService.IssueBookAsync(item.AccessionNumber, member.Id, member.Type, userId));
+                    issued.Add(await _circulationService.IssueBookAsync(item.AccessionNumber, member.Id, member.Type, userId, dueDate));
                     Cart.Remove(item);
                 }
                 catch (Exception ex)
@@ -411,6 +428,7 @@ namespace KicsitLibrary.Desktop.ViewModels
             Cart.Clear();
             ForgetMember();
             StatusMessage = ErrorMessage = string.Empty;
+            _ = ResetDueDateAsync();
         }
 
         private void IssuesChanged()

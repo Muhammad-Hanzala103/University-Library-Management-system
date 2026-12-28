@@ -32,14 +32,14 @@ public sealed class AuditRecordService : IAuditRecordService
             .AsQueryable();
         if (!string.IsNullOrWhiteSpace(filter.SearchText))
         {
-            var search = filter.SearchText.Trim();
+            var search = filter.SearchText.Trim().ToLowerInvariant();
             query = query.Where(item =>
-                item.AuditNumber.Contains(search) ||
-                item.AuditType.Contains(search) ||
-                item.Observations.Contains(search) ||
-                item.Findings.Contains(search) ||
-                item.Suggestions.Contains(search) ||
-                item.ResponsiblePerson.Contains(search));
+                item.AuditNumber.ToLower().Contains(search) ||
+                item.AuditType.ToLower().Contains(search) ||
+                item.Observations.ToLower().Contains(search) ||
+                item.Findings.ToLower().Contains(search) ||
+                item.Suggestions.ToLower().Contains(search) ||
+                item.ResponsiblePerson.ToLower().Contains(search));
         }
         if (!string.IsNullOrWhiteSpace(filter.AuditType))
             query = query.Where(item => item.AuditType == filter.AuditType);

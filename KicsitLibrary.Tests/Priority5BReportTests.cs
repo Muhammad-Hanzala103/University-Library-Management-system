@@ -399,12 +399,13 @@ public class Priority5BReportTests
     }
 
     [Fact]
-    public void ReportService_ResolvesAllSixteenDefinitions()
+    public void ReportService_ResolvesAllDefinitions()
     {
         using var context = CreateUnconnectedContext();
         IReportDataProvider[] providers =
         [
             new CatalogReportDataProvider(context),
+            new UniqueTitlesReportDataProvider(context),
             new IssuedBooksReportDataProvider(context),
             new OverdueBooksReportDataProvider(context),
             new FineReportDataProvider(context),
@@ -424,7 +425,7 @@ public class Priority5BReportTests
 
         var definitions = new ReportService(providers).GetDefinitions();
 
-        Assert.Equal(16, definitions.Count);
+        Assert.Equal(17, definitions.Count);
         Assert.Equal(7, definitions.Select(item => item.Category).Distinct().Count());
     }
 

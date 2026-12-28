@@ -28,6 +28,26 @@ namespace KicsitLibrary.Services.Catalog
         private Task RequireManagerAsync() =>
             _permissionService?.RequireAnyAsync(Permissions.ManageBooks) ?? Task.CompletedTask;
 
+        private void Archive(EntityBase record, string tableName, string reason, int userId)
+        {
+            record.IsDeleted = true;
+            record.DeletedAt = DateTime.UtcNow;
+            record.DeletedReason = reason;
+            record.DeletedByUserId = userId;
+            _context.DeletedRecordArchives.Add(new DeletedRecordArchive
+            {
+                TableName = tableName,
+                RecordId = record.Id,
+                SerializedData = JsonSerializer.Serialize(record, record.GetType(), new JsonSerializerOptions
+                {
+                    ReferenceHandler = ReferenceHandler.IgnoreCycles
+                }),
+                DeletedByUserId = userId,
+                DeletedAt = DateTime.UtcNow,
+                DeletedReason = reason
+            });
+        }
+
         // ==========================================
         // AUTHORS MANAGEMENT
         // ==========================================
@@ -100,6 +120,34 @@ namespace KicsitLibrary.Services.Catalog
 
                 await _context.SaveChangesAsync();
             }
+        }
+
+        public async Task<int> MergeAuthorsAsync(int authorId, int targetAuthorId, int userId)
+        {
+            await RequireManagerAsync();
+            if (authorId == targetAuthorId)
+            {
+                throw new ArgumentException("Choose a different author to merge into.");
+            }
+
+            var author = await _context.Authors.FirstOrDefaultAsync(a => a.Id == authorId) ??
+                         throw new InvalidOperationException("The author was not found.");
+            var target = await _context.Authors.FirstOrDefaultAsync(a => a.Id == targetAuthorId) ??
+                         throw new InvalidOperationException("The author to keep was not found.");
+
+            // Archived titles move as well, so a restored title never points to an archived author.
+            var links = await _context.BookAuthors.IgnoreQueryFilters().Where(ba => ba.AuthorId == authorId).ToListAsync();
+            var alreadyLinked = (await _context.BookAuthors.IgnoreQueryFilters()
+                .Where(ba => ba.AuthorId == targetAuthorId)
+                .Select(ba => ba.BookMasterId)
+                .ToListAsync()).ToHashSet();
+            _context.BookAuthors.RemoveRange(links);
+            _context.BookAuthors.AddRange(links
+                .Where(link => !alreadyLinked.Contains(link.BookMasterId))
+                .Select(link => new BookAuthor { BookMasterId = link.BookMasterId, AuthorId = targetAuthorId }));
+            Archive(author, "Authors", $"Merged into {target.Name}", userId);
+            await _context.SaveChangesAsync();
+            return links.Count;
         }
 
         // ==========================================
@@ -196,6 +244,8 @@ namespace KicsitLibrary.Services.Catalog
             {
                 throw new InvalidOperationException($"A category with the name '{category.Name}' already exists.");
             }
+
+            await EnsureParentAsync(category);
             await _context.Categories.AddAsync(category);
             await _context.SaveChangesAsync();
         }
@@ -207,8 +257,36 @@ namespace KicsitLibrary.Services.Catalog
             {
                 throw new InvalidOperationException($"A category with the name '{category.Name}' already exists.");
             }
+
+            await EnsureParentAsync(category);
             _context.UpdateRecord(category);
             await _context.SaveChangesAsync();
+        }
+
+        /// <summary>Categories have one level below them. This keeps the lists short and rules out circles.</summary>
+        private async Task EnsureParentAsync(Category category)
+        {
+            if (category.ParentCategoryId is not { } parentId)
+            {
+                return;
+            }
+
+            if (parentId == category.Id)
+            {
+                throw new ArgumentException("A category cannot be its own parent.");
+            }
+
+            var parent = await _context.Categories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == parentId) ??
+                         throw new ArgumentException("The parent category was not found.");
+            if (parent.ParentCategoryId.HasValue)
+            {
+                throw new ArgumentException($"'{parent.Name}' already belongs to another category. Choose a main category as the parent.");
+            }
+
+            if (category.Id > 0 && await _context.Categories.AnyAsync(c => c.ParentCategoryId == category.Id))
+            {
+                throw new ArgumentException($"'{category.Name}' has categories below it, so it must stay a main category.");
+            }
         }
 
         public async Task DeleteCategoryAsync(int id, string reason, int userId)
@@ -346,6 +424,123 @@ namespace KicsitLibrary.Services.Catalog
             return await _context.LiteratureCategories.Where(l => !l.IsDeleted).OrderBy(l => l.Name).ToListAsync();
         }
 
+        public async Task AddLiteratureCategoryAsync(LiteratureCategory category)
+        {
+            await RequireManagerAsync();
+            await EnsureUniqueLiteratureAsync(category);
+            _context.LiteratureCategories.Add(category);
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task UpdateLiteratureCategoryAsync(LiteratureCategory category)
+        {
+            await RequireManagerAsync();
+            await EnsureUniqueLiteratureAsync(category);
+            _context.UpdateRecord(category);
+            await _context.SaveChangesAsync();
+        }
+
+        private async Task EnsureUniqueLiteratureAsync(LiteratureCategory category)
+        {
+            var name = category.Name.Trim().ToLower();
+            if (await _context.LiteratureCategories.AnyAsync(l => l.Id != category.Id && l.Name.ToLower() == name))
+            {
+                throw new InvalidOperationException($"A literature type with the name '{category.Name}' already exists.");
+            }
+        }
+
+        public async Task DeleteLiteratureCategoryAsync(int id, string reason, int userId)
+        {
+            await RequireManagerAsync();
+            var category = await _context.LiteratureCategories.FirstOrDefaultAsync(l => l.Id == id);
+            if (category == null)
+            {
+                return;
+            }
+
+            if (await _context.BookMasters.AnyAsync(bm => bm.LiteratureCategoryId == id))
+            {
+                throw new InvalidOperationException("This literature type is used by library material and cannot be archived.");
+            }
+
+            Archive(category, "LiteratureCategories", reason, userId);
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task<IReadOnlyList<RackSummary>> GetRackSummariesAsync()
+        {
+            var racks = await _context.Racks.AsNoTracking().Include(r => r.Shelves).ToListAsync();
+            var copies = (await _context.BookCopies.AsNoTracking()
+                    .Where(bc => bc.RackNumber != null)
+                    .GroupBy(bc => new { bc.LibraryName, bc.RackNumber })
+                    .Select(group => new { group.Key.LibraryName, group.Key.RackNumber, Count = group.Count() })
+                    .ToListAsync())
+                .GroupBy(item => PlaceKey(item.LibraryName, item.RackNumber))
+                .ToDictionary(group => group.Key, group => group.Sum(item => item.Count));
+            return racks
+                .OrderBy(rack => rack.LibraryName ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(rack => rack.Name, AccessionNumberComparer.Instance)
+                .Select(rack => new RackSummary(
+                    rack.Id,
+                    rack.LibraryName,
+                    rack.Name,
+                    rack.Shelves.Where(shelf => !shelf.IsDeleted).Select(shelf => shelf.Name)
+                        .Order(AccessionNumberComparer.Instance).ToList(),
+                    copies.GetValueOrDefault(PlaceKey(rack.LibraryName, rack.Name))))
+                .ToList();
+        }
+
+        private static string PlaceKey(string? library, string? rack) =>
+            $"{library?.Trim()}|{rack?.Trim()}".ToLowerInvariant();
+
+        public async Task<RackPlanResult> CreateRacksAsync(RackPlan plan)
+        {
+            ArgumentNullException.ThrowIfNull(plan);
+            await RequireManagerAsync();
+            if (plan.FirstRack < 1 || plan.LastRack < plan.FirstRack || plan.LastRack > 9999)
+            {
+                throw new ArgumentException("Enter the rack numbers from low to high, for example 1 to 5.");
+            }
+
+            if (plan.LastRack - plan.FirstRack >= 200)
+            {
+                throw new ArgumentException("Create at most 200 racks in one step.");
+            }
+
+            if (plan.ShelvesPerRack is < 0 or > 26)
+            {
+                throw new ArgumentException("A rack can have 0 to 26 shelves, named A to Z.");
+            }
+
+            var library = string.IsNullOrWhiteSpace(plan.LibraryName) ? null : plan.LibraryName.Trim();
+            var existing = (await _context.Racks.Include(r => r.Shelves).ToListAsync())
+                .GroupBy(rack => PlaceKey(rack.LibraryName, rack.Name))
+                .ToDictionary(group => group.Key, group => group.First());
+            int racks = 0, shelves = 0;
+            for (var number = plan.FirstRack; number <= plan.LastRack; number++)
+            {
+                if (!existing.TryGetValue(PlaceKey(library, number.ToString()), out var rack))
+                {
+                    rack = new Rack { LibraryName = library, Name = number.ToString() };
+                    _context.Racks.Add(rack);
+                    racks++;
+                }
+
+                for (var index = 0; index < plan.ShelvesPerRack; index++)
+                {
+                    var name = ((char)('A' + index)).ToString();
+                    if (!rack.Shelves.Any(shelf => !shelf.IsDeleted && shelf.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        rack.Shelves.Add(new Shelf { Name = name });
+                        shelves++;
+                    }
+                }
+            }
+
+            await _context.SaveChangesAsync();
+            return new RackPlanResult(racks, shelves);
+        }
+
         public async Task<IEnumerable<Rack>> GetAllRacksAsync()
         {
             return await _context.Racks.Where(r => !r.IsDeleted).OrderBy(r => r.Name).ToListAsync();
@@ -354,7 +549,7 @@ namespace KicsitLibrary.Services.Catalog
         public async Task AddRackAsync(Rack rack)
         {
             await RequireManagerAsync();
-            if (await IsRackDuplicateAsync(rack.Name))
+            if (await IsRackDuplicateAsync(rack.Name, null, rack.LibraryName))
             {
                 throw new InvalidOperationException($"A rack with the name '{rack.Name}' already exists.");
             }
@@ -365,7 +560,7 @@ namespace KicsitLibrary.Services.Catalog
         public async Task UpdateRackAsync(Rack rack)
         {
             await RequireManagerAsync();
-            if (await IsRackDuplicateAsync(rack.Name, rack.Id))
+            if (await IsRackDuplicateAsync(rack.Name, rack.Id, rack.LibraryName))
             {
                 throw new InvalidOperationException($"A rack with the name '{rack.Name}' already exists.");
             }
@@ -379,7 +574,8 @@ namespace KicsitLibrary.Services.Catalog
             var rack = await _context.Racks.Include(r => r.Shelves).FirstOrDefaultAsync(r => r.Id == id);
             if (rack != null)
             {
-                var isLinked = await _context.BookCopies.AnyAsync(bc => !bc.IsDeleted && bc.RackNumber == rack.Name);
+                var isLinked = await _context.BookCopies.AnyAsync(bc =>
+                    bc.RackNumber == rack.Name && (bc.LibraryName ?? "") == (rack.LibraryName ?? ""));
                 if (isLinked)
                 {
                     throw new InvalidOperationException("Cannot delete this rack because it is linked to one or more physical book copies.");
@@ -409,9 +605,12 @@ namespace KicsitLibrary.Services.Catalog
             }
         }
 
-        public async Task<bool> IsRackDuplicateAsync(string name, int? excludeId = null)
+        public async Task<bool> IsRackDuplicateAsync(string name, int? excludeId = null, string? libraryName = null)
         {
-            var query = _context.Racks.Where(r => !r.IsDeleted && r.Name.ToLower() == name.Trim().ToLower());
+            // The same rack number may exist once in every library.
+            var library = (libraryName ?? string.Empty).Trim().ToLower();
+            var query = _context.Racks.Where(r =>
+                r.Name.ToLower() == name.Trim().ToLower() && (r.LibraryName ?? "").ToLower() == library);
             if (excludeId.HasValue)
             {
                 query = query.Where(r => r.Id != excludeId.Value);
@@ -452,7 +651,9 @@ namespace KicsitLibrary.Services.Catalog
             var shelf = await _context.Shelves.Include(s => s.Rack).FirstOrDefaultAsync(s => s.Id == id);
             if (shelf != null)
             {
-                var isLinked = await _context.BookCopies.AnyAsync(bc => !bc.IsDeleted && bc.RackNumber == shelf.Rack.Name && bc.ShelfNumber == shelf.Name);
+                var isLinked = await _context.BookCopies.AnyAsync(bc =>
+                    bc.RackNumber == shelf.Rack.Name && bc.ShelfNumber == shelf.Name &&
+                    (bc.LibraryName ?? "") == (shelf.Rack.LibraryName ?? ""));
                 if (isLinked)
                 {
                     throw new InvalidOperationException("Cannot delete this shelf because it is linked to one or more physical book copies.");
@@ -515,7 +716,7 @@ namespace KicsitLibrary.Services.Catalog
 
             if (!string.IsNullOrWhiteSpace(title))
             {
-                query = query.Where(bm => bm.Title.Contains(title) || (bm.SubTitle != null && bm.SubTitle.Contains(title)));
+                query = query.Where(bm => bm.Title.ToLower().Contains(title.ToLower()) || (bm.SubTitle != null && bm.SubTitle.ToLower().Contains(title.ToLower())));
             }
 
             if (authorId.HasValue)
@@ -573,13 +774,16 @@ namespace KicsitLibrary.Services.Catalog
             if (search.AuthorId.HasValue)
                 query = query.Where(bm => bm.BookAuthors.Any(ba => ba.AuthorId == search.AuthorId.Value));
             if (search.CategoryId.HasValue)
-                query = query.Where(bm => bm.CategoryId == search.CategoryId.Value);
+                query = query.Where(bm => bm.CategoryId == search.CategoryId.Value || bm.Category.ParentCategoryId == search.CategoryId.Value);
             if (search.DepartmentCategoryId.HasValue)
                 query = query.Where(bm => bm.DepartmentCategoryId == search.DepartmentCategoryId.Value);
             if (search.PublisherId.HasValue)
                 query = query.Where(bm => bm.PublisherId == search.PublisherId.Value);
             if (search.AvailableOnly)
                 query = query.Where(bm => bm.BookCopies.Any(bc => bc.AvailabilityStatus == BookStatus.Available));
+
+            if (search.PurchasedSince.HasValue)
+                query = query.Where(bm => bm.PurchaseDate >= search.PurchasedSince.Value);
 
             var pageSize = Math.Clamp(search.PageSize, 5, 200);
             var total = await query.CountAsync();
@@ -629,6 +833,53 @@ namespace KicsitLibrary.Services.Catalog
             }
         }
 
+        /// <summary>New material needs its ISBN or ISSN. The library can turn this off for old stock without one.</summary>
+        private async Task EnsureStandardNumberAsync(BookMaster book)
+        {
+            if (!string.IsNullOrWhiteSpace(book.ISBN) || !string.IsNullOrWhiteSpace(book.ISSN))
+            {
+                return;
+            }
+
+            var isRequired = await _context.SystemSettings.AsNoTracking()
+                .Where(setting => setting.Key == "RequireStandardNumber")
+                .Select(setting => setting.Value)
+                .FirstOrDefaultAsync();
+            if (bool.TryParse(isRequired, out var required) && required)
+            {
+                throw new ArgumentException(
+                    $"Enter the {(book.MaterialType == MaterialType.Book ? "ISBN" : "ISSN")}. For old material without one, turn off the rule in Settings, General.");
+            }
+        }
+
+        public async Task<string?> FindSameTitleAsync(string title, int? excludeId = null)
+        {
+            var name = title.Trim().ToLower();
+            if (name.Length < 3)
+            {
+                return null;
+            }
+
+            var match = await _context.BookMasters.AsNoTracking()
+                .Where(bm => bm.Title.ToLower() == name && bm.Id != excludeId)
+                .Select(bm => new
+                {
+                    bm.Title,
+                    bm.Edition,
+                    Authors = bm.BookAuthors.Select(ba => ba.Author.Name).ToList(),
+                    Copies = bm.BookCopies.Count()
+                })
+                .FirstOrDefaultAsync();
+            if (match == null)
+            {
+                return null;
+            }
+
+            var authors = match.Authors.Count == 0 ? string.Empty : $" by {string.Join(", ", match.Authors)}";
+            var edition = string.IsNullOrWhiteSpace(match.Edition) ? string.Empty : $", edition {match.Edition}";
+            return $"Already in the catalog: {match.Title}{authors}{edition}, {match.Copies} copy(ies). For the same edition add a copy instead.";
+        }
+
         private static string NormalizeIsbn(string isbn) =>
             new(isbn.ToUpperInvariant().Where(char.IsLetterOrDigit).ToArray());
 
@@ -648,6 +899,7 @@ namespace KicsitLibrary.Services.Catalog
         {
             await RequireManagerAsync();
             await EnsureUniqueIdentifiersAsync(book);
+            await EnsureStandardNumberAsync(book);
             if (string.IsNullOrWhiteSpace(book.UniqueTitleNumber))
             {
                 book.UniqueTitleNumber = await GenerateUniqueTitleNumberAsync();
@@ -737,6 +989,13 @@ namespace KicsitLibrary.Services.Catalog
             }
         }
 
+        public async Task<int> GetNewArrivalMonthsAsync() => int.TryParse(
+            await _context.SystemSettings.AsNoTracking()
+                .Where(setting => setting.Key == "NewArrivalMonths")
+                .Select(setting => setting.Value)
+                .FirstOrDefaultAsync(),
+            out var months) && months > 0 ? months : 5;
+
         public async Task<string> GenerateUniqueTitleNumberAsync()
         {
             var prefix = "KICSIT-T-";
@@ -814,6 +1073,16 @@ namespace KicsitLibrary.Services.Catalog
                 throw new InvalidOperationException($"Duplicate Accession Number detected: {copy.AccessionNumber}");
             }
 
+            var saved = await _context.BookCopies.AsNoTracking()
+                .Where(bc => bc.Id == copy.Id)
+                .Select(bc => (BookStatus?)bc.AvailabilityStatus)
+                .FirstOrDefaultAsync();
+            if (saved != copy.AvailabilityStatus &&
+                (saved is BookStatus.Issued or BookStatus.Reserved || copy.AvailabilityStatus is BookStatus.Issued or BookStatus.Reserved))
+            {
+                throw new InvalidOperationException("Loans and reservations change this status. Use Issue Material, Receive Material or Reservations.");
+            }
+
             _context.UpdateRecord(copy);
             await _context.SaveChangesAsync();
         }
@@ -874,31 +1143,39 @@ namespace KicsitLibrary.Services.Catalog
             return await query.AnyAsync();
         }
 
+        /// <summary>
+        /// The next plain number, for example 4051 after 4050. Numbers with the earlier KICSIT-AC- start count as well,
+        /// so a library that used them simply continues.
+        /// </summary>
         public async Task<string> AutoGenerateAccessionNumberAsync()
         {
-            var prefix = "KICSIT-AC-";
-            var maxSequence = 0;
+            const string earlierPrefix = "KICSIT-AC-";
 
-            // Archived copies keep their accession number, so they are included here.
-            var accessionNumbers = await _context.BookCopies
+            // Archived copies keep their numbers, and a barcode may never be used twice either.
+            var numbers = await _context.BookCopies
                 .IgnoreQueryFilters()
-                .Where(bc => bc.AccessionNumber.StartsWith(prefix))
-                .Select(bc => bc.AccessionNumber)
+                .Select(bc => new { bc.AccessionNumber, bc.Barcode })
                 .ToListAsync();
-
-            foreach (var accNum in accessionNumbers)
+            var last = 0;
+            foreach (var number in numbers)
             {
-                var seqPart = accNum.Substring(prefix.Length);
-                if (int.TryParse(seqPart, out var seqVal))
+                var text = number.AccessionNumber.StartsWith(earlierPrefix, StringComparison.OrdinalIgnoreCase)
+                    ? number.AccessionNumber[earlierPrefix.Length..]
+                    : number.AccessionNumber;
+                if (text.Length <= 7 && text.All(char.IsAsciiDigit) && int.TryParse(text, out var value))
                 {
-                    if (seqVal > maxSequence)
-                    {
-                        maxSequence = seqVal;
-                    }
+                    last = Math.Max(last, value);
                 }
             }
 
-            return $"{prefix}{(maxSequence + 1):D5}";
+            var used = numbers.SelectMany(number => new[] { number.AccessionNumber, number.Barcode }).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            string next;
+            do
+            {
+                next = (++last).ToString("D4");
+            }
+            while (used.Contains(next));
+            return next;
         }
 
         public async Task<IReadOnlyList<BookCopy>> GetCopiesForLabelsAsync(string? from, string? to, DateTime? addedSince)

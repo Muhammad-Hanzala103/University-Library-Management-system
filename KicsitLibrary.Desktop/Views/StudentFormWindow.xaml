@@ -39,6 +39,7 @@
                             <TextBox Text="{Binding FatherName, UpdateSourceTrigger=PropertyChanged}" MaxLength="150"/>
                         </HeaderedContentControl>
                     </Grid>
+                    <TextBlock Text="{Binding DuplicateNotice}" Style="{StaticResource WarningTextStyle}" Visibility="{Binding DuplicateNotice, Converter={local:StringVisibilityConverter}}" Margin="0,0,0,10"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -106,8 +107,11 @@
                         <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Register page">
                             <TextBox Text="{Binding PageNumber, UpdateSourceTrigger=PropertyChanged}"/>
                         </HeaderedContentControl>
-                        <CheckBox Grid.Column="2" Margin="0,0,8,20" VerticalAlignment="Bottom" Content="Active account" IsChecked="{Binding ActiveStatus}"/>
+                        <HeaderedContentControl Grid.Column="2" Style="{StaticResource FieldStyle}" Header="Account">
+                            <ComboBox ItemsSource="{Binding AccountStates}" SelectedItem="{Binding AccountState}"/>
+                        </HeaderedContentControl>
                     </Grid>
+                    <TextBlock Text="{Binding AccountStateNote}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Visibility="{Binding AccountStateNote, Converter={local:StringVisibilityConverter}}" Margin="0,0,0,8"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1">
                     <TextBlock Text="Photo" Style="{StaticResource LabelTextStyle}"/>

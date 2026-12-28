@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
 
 namespace KicsitLibrary.Desktop.ViewModels
@@ -39,7 +40,15 @@ namespace KicsitLibrary.Desktop.ViewModels
         private string _name = string.Empty;
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(NumberHelp))]
         private FacultyType _selectedFacultyType = FacultyType.PermanentFaculty;
+
+        /// <summary>Visiting members are identified by their CNIC when they have no personnel number.</summary>
+        private bool MayUseCnic => SelectedFacultyType is FacultyType.VisitingFaculty or FacultyType.Guest;
+
+        public string NumberHelp => MayUseCnic
+            ? "Visiting members may leave the personnel number empty. Their CNIC is used instead."
+            : "Permanent faculty and staff need their personnel number (P No).";
 
         [ObservableProperty]
         private string _selectedDepartment = "Computer Science";
@@ -155,6 +164,17 @@ namespace KicsitLibrary.Desktop.ViewModels
         [RelayCommand]
         private async Task SaveAsync()
         {
+            if (string.IsNullOrWhiteSpace(PersonnelNumber) && MayUseCnic)
+            {
+                if (string.IsNullOrWhiteSpace(Cnic) || !LibraryValidator.IsCnicValid(Cnic))
+                {
+                    ErrorMessage = "Enter the CNIC of the visiting member, for example 12345-1234567-1.";
+                    return;
+                }
+
+                PersonnelNumber = Cnic.Trim();
+            }
+
             if (string.IsNullOrWhiteSpace(PersonnelNumber))
             {
                 ErrorMessage = "Personnel Number is required.";

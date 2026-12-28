@@ -8,7 +8,8 @@ namespace KicsitLibrary.Core.Interfaces
     public interface ICirculationService
     {
         // Transitions
-        Task<IssueRecord> IssueBookAsync(string accessionNumber, int memberId, MemberType memberType, int issuedByUserId);
+        /// <summary>Without a due date the loan period of the member type is used.</summary>
+        Task<IssueRecord> IssueBookAsync(string accessionNumber, int memberId, MemberType memberType, int issuedByUserId, DateTime? dueDate = null);
         Task<ReceiveRecord> ReceiveBookAsync(string accessionNumber, string condition, decimal collectedAmount, string? waiverReason, string? remarks, int receivedByUserId);
         /// <summary>Starts a new loan period today. Throws with the reason when the loan cannot be renewed.</summary>
         Task<IssueRecord> RenewBookAsync(int issueRecordId, int renewedByUserId);
@@ -26,7 +27,7 @@ namespace KicsitLibrary.Core.Interfaces
         Task<int> GetWaitingReservationCountAsync(int bookMasterId);
 
         // Policy values shown to staff
-        Task<int> GetIssueDaysAsync();
+        Task<int> GetIssueDaysAsync(MemberType memberType);
         Task<decimal> GetReplacementSurchargeAsync();
     }
 }

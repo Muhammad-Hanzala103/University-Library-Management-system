@@ -46,7 +46,67 @@ namespace KicsitLibrary.Desktop.ViewModels
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(FormTitle))]
+        [NotifyPropertyChangedFor(nameof(MergeTargets))]
         private bool _isEditMode;
+
+        [ObservableProperty]
+        private string _statusMessage = string.Empty;
+
+        [ObservableProperty]
+        private string _duplicateNotice = string.Empty;
+
+        [ObservableProperty]
+        private int? _mergeTargetId;
+
+        /// <summary>The other authors, one of which can take over the titles of the edited one.</summary>
+        public System.Collections.Generic.IReadOnlyList<Author> MergeTargets =>
+            _allAuthors.FindAll(author => author.Id != SelectedAuthor?.Id);
+
+        partial void OnNameChanged(string value)
+        {
+            var match = _allAuthors.Find(author =>
+                author.Id != SelectedAuthor?.Id && author.Name.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase));
+            DuplicateNotice = match == null ? string.Empty : $"{match.Name} is already in the list.";
+        }
+
+        [RelayCommand]
+        private async Task MergeAsync()
+        {
+            ErrorMessage = StatusMessage = string.Empty;
+            var author = SelectedAuthor;
+            var target = _allAuthors.Find(item => item.Id == MergeTargetId);
+            if (author == null || target == null)
+            {
+                ErrorMessage = "Choose the author entry that should stay.";
+                return;
+            }
+
+            if (!_promptService.Confirm(
+                    "Merge authors",
+                    $"All titles of '{author.Name}' will belong to '{target.Name}', and '{author.Name}' will be archived.",
+                    "Merge",
+                    isDangerous: true))
+            {
+                return;
+            }
+
+            IsBusy = true;
+            try
+            {
+                var titles = await _catalogService.MergeAuthorsAsync(author.Id, target.Id, _authService.RequireUserId());
+                ClearForm();
+                await LoadAuthorsAsync();
+                StatusMessage = $"{titles} title(s) moved to {target.Name}.";
+            }
+            catch (Exception ex)
+            {
+                ErrorMessage = $"The authors were not merged. {ex.Message}";
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
 
         public string FormTitle => IsEditMode ? "Edit author" : "New author";
 
@@ -109,7 +169,10 @@ namespace KicsitLibrary.Desktop.ViewModels
             AlternateName = author.AlternateName ?? string.Empty;
             Biography = author.Biography ?? string.Empty;
             Language = author.Language ?? string.Empty;
+            MergeTargetId = null;
+            DuplicateNotice = StatusMessage = string.Empty;
             IsEditMode = true;
+            OnPropertyChanged(nameof(MergeTargets));
             ErrorMessage = string.Empty;
         }
 
@@ -121,6 +184,7 @@ namespace KicsitLibrary.Desktop.ViewModels
             AlternateName = string.Empty;
             Biography = string.Empty;
             Language = string.Empty;
+            MergeTargetId = null;
             IsEditMode = false;
             ErrorMessage = string.Empty;
         }

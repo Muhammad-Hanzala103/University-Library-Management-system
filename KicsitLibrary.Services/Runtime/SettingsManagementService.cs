@@ -34,7 +34,7 @@ namespace KicsitLibrary.Services
         // Each setting belongs to exactly one section. The order here is the order on screen.
         private static readonly Dictionary<string, string[]> CategoryMappings = new()
         {
-            ["General"] = new[] { "InstituteName", "InstituteAddress", "LibraryName", "ApplicationDisplayName", "StudentIssueLimit", "FacultyIssueLimit", "StaffIssueLimit", "DefaultIssueDays", "MaximumRenewals", "FinePerDay", "LostDamageSurcharge", "ReservationExpiryDays", "PendingReservationDays" },
+            ["General"] = new[] { "InstituteName", "InstituteAddress", "LibraryName", "ApplicationDisplayName", "StudentIssueLimit", "FacultyIssueLimit", "StaffIssueLimit", "DefaultIssueDays", "FacultyIssueDays", "MaximumRenewals", "FinePerDay", "LostDamageSurcharge", "ReservationExpiryDays", "PendingReservationDays", "RequireStandardNumber", "NewArrivalMonths", "DepartmentList", "ProgramList" },
             ["Email SMTP"] = new[] { "EmailNotificationEnabled", "SmtpHost", "SmtpPort", "SmtpUseSsl", "SmtpUser", "SmtpPassword", "SmtpFromEmail", "SmtpFromName" },
             ["Notifications"] = new[] { "OverdueNotificationsEnabled", "ReservationNotificationsEnabled", "FineNotificationsEnabled", "LoginNotificationsEnabled", "NotificationCooldownHours", "MaxNotificationRetryCount" },
             ["SMS and WhatsApp"] = new[] { "SmsNotificationEnabled", "WhatsAppNotificationEnabled", "SmsTwilioAccountSid", "SmsTwilioAuthToken", "SmsTwilioFromNumber", "WhatsAppTwilioFromNumber" },
@@ -59,12 +59,17 @@ namespace KicsitLibrary.Services
             ["StudentIssueLimit"] = "Student borrowing limit",
             ["FacultyIssueLimit"] = "Faculty borrowing limit",
             ["StaffIssueLimit"] = "Staff borrowing limit",
-            ["DefaultIssueDays"] = "Loan period (days)",
+            ["DefaultIssueDays"] = "Loan period for students (days)",
+            ["FacultyIssueDays"] = "Loan period for faculty and staff (days)",
             ["MaximumRenewals"] = "Renewals allowed per loan",
             ["FinePerDay"] = "Overdue fine per day (Rs.)",
             ["LostDamageSurcharge"] = "Lost or damaged surcharge (Rs.)",
             ["ReservationExpiryDays"] = "Pickup period for a ready reservation (days)",
             ["PendingReservationDays"] = "Waiting period for a reservation (days)",
+            ["RequireStandardNumber"] = "Require ISBN or ISSN for new material",
+            ["NewArrivalMonths"] = "Months a title counts as a new arrival",
+            ["DepartmentList"] = "Departments",
+            ["ProgramList"] = "Degree programs",
             ["EmailNotificationEnabled"] = "Turn on email delivery",
             ["SmtpHost"] = "SMTP host",
             ["SmtpPort"] = "Port",
@@ -124,8 +129,13 @@ namespace KicsitLibrary.Services
             ["FacultyIssueLimit"] = "10",
             ["StaffIssueLimit"] = "5",
             ["DefaultIssueDays"] = "14",
+            ["FacultyIssueDays"] = "30",
             ["MaximumRenewals"] = "2",
-            ["ReservationExpiryDays"] = "3",
+            ["ReservationExpiryDays"] = "7",
+            ["RequireStandardNumber"] = "True",
+            ["NewArrivalMonths"] = "5",
+            ["DepartmentList"] = LibraryValidator.DefaultDepartments,
+            ["ProgramList"] = LibraryValidator.DefaultPrograms,
             ["PendingReservationDays"] = "60",
             ["SmtpHost"] = "",
             ["SmtpPort"] = "587",
@@ -201,6 +211,8 @@ namespace KicsitLibrary.Services
             ["FacultyIssueLimit"] = (1, 100, "Issue limit must be between 1 and 100"),
             ["StaffIssueLimit"] = (1, 100, "Issue limit must be between 1 and 100"),
             ["DefaultIssueDays"] = (1, 365, "Issue days must be between 1 and 365"),
+            ["FacultyIssueDays"] = (1, 365, "Issue days must be between 1 and 365"),
+            ["NewArrivalMonths"] = (1, 36, "Months must be between 1 and 36"),
             ["MaximumRenewals"] = (0, 20, "Renewals must be between 0 and 20"),
             ["ReservationExpiryDays"] = (1, 90, "Expiry days must be between 1 and 90"),
             ["PendingReservationDays"] = (1, 365, "Waiting days must be between 1 and 365"),
@@ -321,6 +333,13 @@ namespace KicsitLibrary.Services
 
             await _context.SaveChangesAsync(cancellationToken);
 
+            if (request.Key is "DepartmentList" or "ProgramList")
+            {
+                LibraryValidator.UseLists(
+                    request.Key == "ProgramList" ? request.NewValue : null,
+                    request.Key == "DepartmentList" ? request.NewValue : null);
+            }
+
             // Log activity
             var logDetail = $"Updated setting '{request.Key}' from '{oldValueMasked}' to '{newValueMasked}'";
             if (!string.IsNullOrEmpty(request.Reason))
@@ -392,6 +411,9 @@ namespace KicsitLibrary.Services
                 "SmtpFromEmail" => Require(
                     value.Length == 0 || LibraryValidator.IsEmailValid(value),
                     "Enter a valid sender address, for example library@example.com"),
+                "DepartmentList" or "ProgramList" => Require(
+                    LibraryValidator.SplitList(value) is { Count: > 0 } list && list.All(item => item.Length <= 80),
+                    "Write at least one name. Separate the names with commas"),
                 "SmtpHost" => Require(!value.Trim().Contains(' '), "The host name cannot contain spaces"),
                 "InstituteName" or "LibraryName" or "ApplicationDisplayName" => Require(
                     !string.IsNullOrWhiteSpace(value) && value.Length <= 200,

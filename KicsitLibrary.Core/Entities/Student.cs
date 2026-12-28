@@ -4,6 +4,17 @@ using KicsitLibrary.Core.Enums;
 
 namespace KicsitLibrary.Core.Entities
 {
+    /// <summary>What a student account may do. Only an active student can borrow and moves to the next semester.</summary>
+    public static class StudentStates
+    {
+        public const string Active = "Active";
+        public const string Frozen = "Frozen";
+        public const string Left = "Left";
+        public const string Inactive = "Inactive";
+
+        public static IReadOnlyList<string> All { get; } = [Active, Frozen, Left, Inactive];
+    }
+
     public class Student : EntityBase
     {
         public string RegistrationNumber { get; set; } = string.Empty;
@@ -25,7 +36,33 @@ namespace KicsitLibrary.Core.Entities
         public int PageNumber { get; set; }
         public int RegisterNumber { get; set; }
         
-        public string LibraryStatus { get; set; } = "Active";
+        public string LibraryStatus { get; set; } = StudentStates.Active;
+
+        /// <summary>When the student was frozen, left or became active again.</summary>
+        public DateTime? StatusChangedAt { get; set; }
+
+        /// <summary>The stored status and the account switch as one state.</summary>
+        public string AccountState => LibraryStatus is StudentStates.Frozen or StudentStates.Left
+            ? LibraryStatus
+            : ActiveStatus ? StudentStates.Active : StudentStates.Inactive;
+
+        public string AccountStateText => LibraryStatus is StudentStates.Frozen or StudentStates.Left && StatusChangedAt.HasValue
+            ? $"{LibraryStatus} since {StatusChangedAt.Value.ToLocalTime():dd-MMM-yyyy}"
+            : AccountState;
+
+        public void SetAccountState(string state)
+        {
+            var status = state is StudentStates.Frozen or StudentStates.Left ? state : StudentStates.Active;
+            var previous = LibraryStatus is StudentStates.Frozen or StudentStates.Left ? LibraryStatus : StudentStates.Active;
+            if (status != previous)
+            {
+                StatusChangedAt = DateTime.UtcNow;
+            }
+
+            LibraryStatus = status;
+            ActiveStatus = state == StudentStates.Active;
+        }
+
         public ClearanceStatus ClearanceStatus { get; set; } = ClearanceStatus.NotCleared;
         public DateTime? ClearanceDate { get; set; }
         public string? ClearanceRemarks { get; set; }

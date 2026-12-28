@@ -196,13 +196,13 @@ public sealed class DocumentService(
 
         if (!string.IsNullOrWhiteSpace(filter.SearchText))
         {
-            var search = filter.SearchText.Trim();
+            var search = filter.SearchText.Trim().ToLowerInvariant();
             query = query.Where(item =>
-                item.DocumentTitle.Contains(search) ||
-                item.DocumentType.Contains(search) ||
-                item.OriginalFileName.Contains(search) ||
-                item.UploadedBy.Contains(search) ||
-                (item.Description != null && item.Description.Contains(search)));
+                item.DocumentTitle.ToLower().Contains(search) ||
+                item.DocumentType.ToLower().Contains(search) ||
+                item.OriginalFileName.ToLower().Contains(search) ||
+                item.UploadedBy.ToLower().Contains(search) ||
+                (item.Description != null && item.Description.ToLower().Contains(search)));
         }
         if (!string.IsNullOrWhiteSpace(filter.DocumentType))
         {

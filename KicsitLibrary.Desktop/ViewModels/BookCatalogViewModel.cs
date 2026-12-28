@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
 using KicsitLibrary.Desktop.Helpers;
@@ -34,6 +35,10 @@ namespace KicsitLibrary.Desktop.ViewModels
         public string Availability => TotalCopies == 0 ? "None" : $"{AvailableCopies} of {TotalCopies}";
         public bool IsAvailable => AvailableCopies > 0;
         public IReadOnlyList<BookCopy> Copies { get; } = book.BookCopies.OrderBy(copy => copy.CopyNumber).ToList();
+        public string Location { get; } = string.Join("; ", book.BookCopies
+            .Select(copy => ShelfPlace.Describe(copy.LibraryName, copy.RackNumber, copy.ShelfNumber))
+            .Where(place => place.Length > 0)
+            .Distinct());
     }
 
     public partial class BookCatalogViewModel : PageViewModel, INavigationTarget
@@ -62,7 +67,10 @@ namespace KicsitLibrary.Desktop.ViewModels
         [ObservableProperty] private int? _selectedAuthorId;
         [ObservableProperty] private int? _selectedCategoryId;
         [ObservableProperty] private int? _selectedPublisherId;
+        [ObservableProperty] private ObservableCollection<DepartmentCategory> _departments = [];
+        [ObservableProperty] private int? _selectedDepartmentId;
         [ObservableProperty] private bool _availableOnly;
+        [ObservableProperty] private bool _newArrivalsOnly;
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HasSelection))]
@@ -106,6 +114,8 @@ namespace KicsitLibrary.Desktop.ViewModels
         partial void OnSelectedAuthorIdChanged(int? value) => FilterChanged();
         partial void OnSelectedCategoryIdChanged(int? value) => FilterChanged();
         partial void OnSelectedPublisherIdChanged(int? value) => FilterChanged();
+        partial void OnSelectedDepartmentIdChanged(int? value) => FilterChanged();
+        partial void OnNewArrivalsOnlyChanged(bool value) => FilterChanged();
         partial void OnAvailableOnlyChanged(bool value) => FilterChanged();
 
         private void FilterChanged()
@@ -121,6 +131,7 @@ namespace KicsitLibrary.Desktop.ViewModels
             // One database context runs one query at a time.
             Authors = new ObservableCollection<Author>(await _catalogService.GetAllAuthorsAsync());
             Categories = new ObservableCollection<Category>(await _catalogService.GetAllCategoriesAsync());
+            Departments = new ObservableCollection<DepartmentCategory>(await _catalogService.GetAllDepartmentCategoriesAsync());
             Publishers = new ObservableCollection<Publisher>(await _catalogService.GetAllPublishersAsync());
         }
 
@@ -142,6 +153,8 @@ namespace KicsitLibrary.Desktop.ViewModels
                 CategoryId = SelectedCategoryId,
                 PublisherId = SelectedPublisherId,
                 AvailableOnly = AvailableOnly,
+                DepartmentCategoryId = SelectedDepartmentId,
+                PurchasedSince = NewArrivalsOnly ? DateTime.Today.AddMonths(-await _catalogService.GetNewArrivalMonthsAsync()) : null,
                 Sort = (CatalogSort)Math.Max(0, SortOptions.ToList().IndexOf(SelectedSort)),
                 Page = page
             });
@@ -171,8 +184,8 @@ namespace KicsitLibrary.Desktop.ViewModels
             SearchText = string.Empty;
             SelectedMaterialType = AllTypes;
             SelectedSort = "Title";
-            SelectedAuthorId = SelectedCategoryId = SelectedPublisherId = null;
-            AvailableOnly = false;
+            SelectedAuthorId = SelectedCategoryId = SelectedPublisherId = SelectedDepartmentId = null;
+            AvailableOnly = NewArrivalsOnly = false;
             _isReady = true;
             await RunAsync(() => LoadPageAsync(1), SearchFailure);
         }

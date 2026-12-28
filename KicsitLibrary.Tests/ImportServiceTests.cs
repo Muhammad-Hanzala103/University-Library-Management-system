@@ -95,7 +95,7 @@ public sealed class ImportServiceTests : IDisposable
         Assert.False(second.Succeeded);
         Assert.Equal(2, second.ExistingCount);
         var numbers = await library.Fresh().BookCopies.Select(item => item.AccessionNumber).ToListAsync();
-        Assert.Equal(["B-1", "KICSIT-AC-00001", "KICSIT-AC-00002", "KICSIT-AC-00003"], numbers.Order());
+        Assert.Equal(["0001", "0002", "0003", "B-1"], numbers.Order());
     }
 
     [Fact]

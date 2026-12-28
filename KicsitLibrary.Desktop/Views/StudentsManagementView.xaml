@@ -32,6 +32,7 @@
                     </HeaderedContentControl>
                     <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Clear Filters" Command="{Binding ClearFiltersCommand}" ToolTip="Show all records again."/>
                     <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Add Student" Command="{Binding AddStudentCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Register a new student." Visibility="{Binding CanManage, Converter={local:BooleanToVisibilityConverter}}"/>
+                    <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Promote Semesters" Command="{Binding PromoteSemestersCommand}" ToolTip="Move all active students to the next semester. You see the numbers first." Visibility="{Binding CanManage, Converter={local:BooleanToVisibilityConverter}}"/>
                 </WrapPanel>
             </StackPanel>
             <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="14">
@@ -42,26 +43,26 @@
                     </Grid.RowDefinitions>
                     <DataGrid ItemsSource="{Binding Students.Items}">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="Registration no." Width="140" MinWidth="140" SortMemberPath="RegistrationNumber">
+                            <DataGridTemplateColumn Header="Registration no." Width="130" MinWidth="130" SortMemberPath="RegistrationNumber">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding RegistrationNumber}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Binding="{Binding Name, Mode=OneWay}" Header="Name" Width="*" MinWidth="150"/>
-                            <DataGridTextColumn Binding="{Binding Program, Mode=OneWay}" Header="Program" Width="85" MinWidth="85"/>
-                            <DataGridTextColumn Binding="{Binding Department, Mode=OneWay}" Header="Department" Width="*" MinWidth="130"/>
-                            <DataGridTextColumn Binding="{Binding Batch, Mode=OneWay}" Header="Batch" Width="70" MinWidth="70"/>
-                            <DataGridTextColumn Binding="{Binding Email, Mode=OneWay}" Header="Email" Width="*" MinWidth="150"/>
-                            <DataGridTemplateColumn Header="Clearance" Width="120" MinWidth="120" SortMemberPath="ClearanceStatus">
+                            <DataGridTextColumn Binding="{Binding Name, Mode=OneWay}" Header="Name" Width="*" MinWidth="130"/>
+                            <DataGridTextColumn Binding="{Binding Program, Mode=OneWay}" Header="Program" Width="75" MinWidth="75"/>
+                            <DataGridTextColumn Binding="{Binding Semester, Mode=OneWay}" Header="Semester" Width="85" MinWidth="85"/>
+                            <DataGridTextColumn Binding="{Binding Email, Mode=OneWay}" Header="Email" Width="*" MinWidth="120"/>
+                            <DataGridTextColumn Binding="{Binding AccountStateText, Mode=OneWay}" Header="Account" Width="200" MinWidth="200"/>
+                            <DataGridTemplateColumn Header="Clearance" Width="100" MinWidth="100" SortMemberPath="ClearanceStatus">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding ClearanceStatus, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Actions" Width="200" MinWidth="200">
+                            <DataGridTemplateColumn Header="Actions" Width="185" MinWidth="185">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

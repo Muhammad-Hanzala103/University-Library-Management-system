@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -27,7 +28,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         public IReadOnlyList<string> Departments { get; } = [MemberOptions.Any, .. LibraryValidator.Departments];
         public IReadOnlyList<string> Batches { get; } = [MemberOptions.Any, .. MemberOptions.Batches];
         public IReadOnlyList<string> ClearanceStates { get; } = [MemberOptions.Any, "Not cleared", "Cleared"];
-        public IReadOnlyList<string> AccountStates => MemberOptions.AccountStates;
+        public IReadOnlyList<string> AccountStates => MemberOptions.StudentStateFilter;
 
         [ObservableProperty] private string _searchQuery = string.Empty;
         [ObservableProperty] private string _selectedProgram = MemberOptions.Any;
@@ -84,13 +85,14 @@ namespace KicsitLibrary.Desktop.ViewModels
                 "Not cleared" => ClearanceStatus.NotCleared,
                 _ => null
             };
-            Students.Load(await _consumerService.SearchStudentsAsync(
+            var state = MemberOptions.Selected(SelectedAccountState);
+            Students.Load((await _consumerService.SearchStudentsAsync(
                 SearchQuery,
                 MemberOptions.Selected(SelectedProgram),
                 MemberOptions.Selected(SelectedDepartment),
                 MemberOptions.Selected(SelectedBatch),
                 clearance,
-                MemberOptions.State(SelectedAccountState)));
+                null)).Where(student => state == null || student.AccountState == state));
         }
 
         [RelayCommand]
@@ -102,6 +104,44 @@ namespace KicsitLibrary.Desktop.ViewModels
             _isReady = true;
             await SearchAsync();
         }
+
+        /// <summary>Shows what will happen first, because a promotion changes many students at once.</summary>
+        [RelayCommand]
+        private Task PromoteSemestersAsync() => RunAsync(async () =>
+        {
+            var userId = _authService.RequireUserId();
+            var plan = await _consumerService.PromoteSemestersAsync(userId, checkOnly: true);
+            if (plan.Promoted == 0)
+            {
+                ErrorMessage = "No active student can move to a next semester.";
+                return;
+            }
+
+            var previous = plan.PreviousPromotion is { } last
+                ? $" The last promotion was on {last.ToLocalTime():dd-MMM-yyyy}."
+                : string.Empty;
+            var warning = plan.PreviousPromotion > DateTime.UtcNow.AddMonths(-4)
+                ? " That is less than four months ago. Promote again only when a new semester really started."
+                : string.Empty;
+            var skipped = new List<string>();
+            if (plan.Frozen > 0) skipped.Add($"{plan.Frozen} frozen");
+            if (plan.LastSemester > 0) skipped.Add($"{plan.LastSemester} in the last semester");
+            if (plan.NotActive > 0) skipped.Add($"{plan.NotActive} cleared, left or inactive");
+            if (plan.Unreadable > 0) skipped.Add($"{plan.Unreadable} without a readable semester");
+            var unchanged = skipped.Count == 0 ? string.Empty : $" Unchanged: {string.Join(", ", skipped)}.";
+            if (!_promptService.Confirm(
+                    "Promote semesters",
+                    $"{plan.Promoted} student(s) will move to the next semester.{unchanged}{previous}{warning}",
+                    "Promote",
+                    isDangerous: warning.Length > 0))
+            {
+                return;
+            }
+
+            var result = await _consumerService.PromoteSemestersAsync(userId, checkOnly: false);
+            await LoadAsync();
+            StatusMessage = $"{result.Promoted} student(s) moved to the next semester.";
+        }, "The semesters were not changed.");
 
         [RelayCommand]
         private Task AddStudentAsync() => ShowFormAsync(null, "The student was added.");

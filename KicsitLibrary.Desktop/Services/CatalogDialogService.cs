@@ -30,7 +30,8 @@ namespace KicsitLibrary.Desktop.Services
             NavigationCatalog.AddMaterialDialog => ShowMaterialFormAsync(null),
             NavigationCatalog.AuthorsDialog => ShowAsync<AuthorViewModel>(new AuthorWindow()),
             NavigationCatalog.PublishersDialog => ShowAsync<PublisherViewModel>(new PublisherWindow()),
-            NavigationCatalog.DepartmentsDialog => ShowAsync<DepartmentViewModel>(new DepartmentWindow()),
+            NavigationCatalog.CategoriesDialog => ShowAsync<CategoriesViewModel>(new CategoriesWindow()),
+            NavigationCatalog.RacksDialog => ShowAsync<RacksViewModel>(new RacksWindow()),
             NavigationCatalog.LabelsDialog => ShowLabelsAsync(),
             _ => throw new ArgumentOutOfRangeException(nameof(dialogKey))
         };

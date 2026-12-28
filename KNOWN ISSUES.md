@@ -20,7 +20,6 @@ The state of the current version. Finished work is described in `README.md`.
 - Fines count every day, including holidays.
 - Library cards are shown on screen but have no print layout.
 - There is no online catalog for students and no dark theme.
-- Programs and departments of members are fixed lists in `LibraryValidator`.
 - Attachments of older audit and visit records can only be viewed. New files belong in **Documents**.
 
 ## 4. Things to Know
@@ -28,6 +27,9 @@ The state of the current version. Finished work is described in `README.md`.
 - **Secrets:** SMTP and service passwords are encrypted for one computer with DPAPI. After a move they must be entered again. The database itself is not encrypted, so protect the computer and the backups.
 - **Urdu in PDF:** Urdu is drawn with a font of the computer. It prints correctly but cannot be searched or copied. CSV and Excel keep it as text.
 - **ISBN lookup:** Google Books has a daily limit for everyone without a key, and Open Library contains wrong entries. Check the details before saving.
+- **New accession numbers** are plain numbers that continue after the highest one, for example 4051 after 4050. Existing numbers are not changed.
+- **Semester promotion** is started by a person on the Students page. It does not run by itself, and it cannot be undone in one step, so create a backup first.
+- **New arrivals** are counted from the purchase date. Imported books without a purchase date get the day of the import.
 - **Import:** existing records are never changed. Rows without an accession number are skipped when their title is already in the catalog.
 - **Documents:** archiving a document keeps its file on disk. Uploads are checked by file type and signature, not by a virus scanner.
 - **Restore:** needs the `.db` file, not the ZIP file, and is finished at the next start.

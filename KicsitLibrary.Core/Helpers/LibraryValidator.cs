@@ -6,25 +6,25 @@ namespace KicsitLibrary.Core.Helpers
 {
     public static class LibraryValidator
     {
-        public static readonly IReadOnlyList<string> Programs = new List<string>
-        {
-            "BSCS",
-            "BSSE",
-            "BSIT",
-            "BSAI",
-            "MCS",
-            "MSCS"
-        };
+        public const string DefaultPrograms = "BSCS, BSCE, BSSE, BSIT, BSAI, MCS, MSCS";
+        public const string DefaultDepartments =
+            "Computer Science, Computer Engineering, Software Engineering, Information Technology, Artificial Intelligence, Administration, Library Staff";
 
-        public static readonly IReadOnlyList<string> Departments = new List<string>
+        /// <summary>The degree programs and departments come from the settings, so a new one needs no new version.</summary>
+        public static IReadOnlyList<string> Programs { get; private set; } = SplitList(DefaultPrograms);
+        public static IReadOnlyList<string> Departments { get; private set; } = SplitList(DefaultDepartments);
+
+        /// <summary>Takes over the saved lists. An empty list keeps the one in use.</summary>
+        public static void UseLists(string? programs, string? departments)
         {
-            "Computer Science",
-            "Software Engineering",
-            "Information Technology",
-            "Artificial Intelligence",
-            "Administration",
-            "Library Staff"
-        };
+            Programs = SplitList(programs) is { Count: > 0 } savedPrograms ? savedPrograms : Programs;
+            Departments = SplitList(departments) is { Count: > 0 } savedDepartments ? savedDepartments : Departments;
+        }
+
+        public static IReadOnlyList<string> SplitList(string? text) => (text ?? string.Empty)
+            .Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
         public static string FormatCnic(string? raw)
         {

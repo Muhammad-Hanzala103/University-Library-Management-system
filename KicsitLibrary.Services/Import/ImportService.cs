@@ -194,6 +194,14 @@ public sealed class ImportService(
         foreach (var row in file.Rows)
         {
             var number = row["Personnel number"];
+            if (number.Length == 0 &&
+                Enum.TryParse<FacultyType>(ImportColumns.Normalize(row["Category"]), ignoreCase: true, out var category) &&
+                category is FacultyType.VisitingFaculty or FacultyType.Guest &&
+                LibraryValidator.DigitsOnly(row["CNIC"]).Length == 13)
+            {
+                number = LibraryValidator.FormatCnic(row["CNIC"]);
+            }
+
             if (AddKnownNumber(plan, row, number, numbers, inFile))
             {
                 continue;
@@ -377,8 +385,10 @@ public sealed class ImportService(
                     AccessionNumber = number,
                     Barcode = number,
                     CopyNumber = last + index,
+                    LibraryName = Optional(row["Library"]),
                     RackNumber = Optional(row["Rack"]),
                     ShelfNumber = Optional(row["Shelf"]),
+                    Location = Optional(ShelfPlace.Describe(row["Library"], row["Rack"], row["Shelf"])),
                     Source = "Import"
                 };
                 if (book.Id == 0)

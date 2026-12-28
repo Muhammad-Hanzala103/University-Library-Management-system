@@ -432,20 +432,20 @@ public sealed class ReservationService : IReservationService
             query = query.Where(item => item.ReservationDate < toDate.Value.Date.AddDays(1).ToUniversalTime());
         if (!string.IsNullOrWhiteSpace(searchText))
         {
-            var search = searchText.Trim();
+            var search = searchText.Trim().ToLowerInvariant();
             query = query.Where(item =>
-                item.ReservationNumber.Contains(search) ||
-                item.BookMaster.Title.Contains(search) ||
+                item.ReservationNumber.ToLower().Contains(search) ||
+                item.BookMaster.Title.ToLower().Contains(search) ||
                 (item.Student != null &&
-                    (item.Student.Name.Contains(search) ||
-                     item.Student.Email.Contains(search) ||
-                     (item.Student.CNIC != null && item.Student.CNIC.Contains(search)) ||
-                     item.Student.RegistrationNumber.Contains(search))) ||
+                    (item.Student.Name.ToLower().Contains(search) ||
+                     item.Student.Email.ToLower().Contains(search) ||
+                     (item.Student.CNIC != null && item.Student.CNIC.ToLower().Contains(search)) ||
+                     item.Student.RegistrationNumber.ToLower().Contains(search))) ||
                 (item.FacultyStaff != null &&
-                    (item.FacultyStaff.Name.Contains(search) ||
-                     item.FacultyStaff.Email.Contains(search) ||
-                     (item.FacultyStaff.CNIC != null && item.FacultyStaff.CNIC.Contains(search)) ||
-                     item.FacultyStaff.PersonnelNumber.Contains(search))));
+                    (item.FacultyStaff.Name.ToLower().Contains(search) ||
+                     item.FacultyStaff.Email.ToLower().Contains(search) ||
+                     (item.FacultyStaff.CNIC != null && item.FacultyStaff.CNIC.ToLower().Contains(search)) ||
+                     item.FacultyStaff.PersonnelNumber.ToLower().Contains(search))));
         }
 
         var reservations = await query

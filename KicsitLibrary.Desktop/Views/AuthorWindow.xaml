@@ -53,7 +53,10 @@
                     <StackPanel>
                         <TextBlock Text="{Binding FormTitle}" Style="{StaticResource CardTitleStyle}"/>
                         <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Name" Margin="0,0,0,12">
-                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="150"/>
+                            <StackPanel>
+                                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="150"/>
+                                <TextBlock Text="{Binding DuplicateNotice}" Style="{StaticResource WarningTextStyle}" Visibility="{Binding DuplicateNotice, Converter={local:StringVisibilityConverter}}" Margin="0,6,0,0"/>
+                            </StackPanel>
                         </HeaderedContentControl>
                         <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Also known as" Margin="0,0,0,12">
                             <TextBox Text="{Binding AlternateName, UpdateSourceTrigger=PropertyChanged}"/>
@@ -62,8 +65,15 @@
                             <TextBox Text="{Binding Language, UpdateSourceTrigger=PropertyChanged}"/>
                         </HeaderedContentControl>
                         <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Biography" Margin="0,0,0,12">
-                            <TextBox Text="{Binding Biography, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="110"/>
+                            <TextBox Text="{Binding Biography, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="80"/>
                         </HeaderedContentControl>
+                        <StackPanel Visibility="{Binding IsEditMode, Converter={local:BooleanToVisibilityConverter}}">
+                            <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Same person as" Margin="0,0,0,8">
+                                <ComboBox helpers:Hint.Text="Choose the entry to keep" ItemsSource="{Binding MergeTargets}" SelectedValue="{Binding MergeTargetId}" SelectedValuePath="Id" DisplayMemberPath="Name"/>
+                            </HeaderedContentControl>
+                            <Button Content="Merge Into This Author" Command="{Binding MergeCommand}" ToolTip="Move all titles to the chosen author and archive this entry." Margin="0,0,0,14" HorizontalAlignment="Left"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource StatusMessageStyle}" Margin="0,0,0,8"/>
                         <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ValidationMessageStyle}" Margin="0,0,0,8"/>
                         <StackPanel Orientation="Horizontal">
                             <Button Content="Save" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" IsDefault="True"/>

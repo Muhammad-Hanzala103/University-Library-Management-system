@@ -15,6 +15,7 @@ using Microsoft.Extensions.Logging;
 using KicsitLibrary.Core;
 using KicsitLibrary.Desktop.Helpers;
 using KicsitLibrary.Services.Maintenance;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Data;
 using KicsitLibrary.Data.Repositories;
@@ -83,6 +84,7 @@ namespace KicsitLibrary.Desktop
             var culture = (CultureInfo)CultureInfo.CurrentCulture.Clone();
             culture.DateTimeFormat.ShortDatePattern = "dd-MMM-yyyy";
             CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = culture;
+            ComboBoxWheel.Register();
 
             AppHost = Host.CreateDefaultBuilder()
                 .ConfigureAppConfiguration((context, config) =>
@@ -164,6 +166,7 @@ namespace KicsitLibrary.Desktop
                     services.AddHostedService<OverdueSchedulerBackgroundService>();
                     services.AddScoped<IRecordDetailsService, RecordDetailsService>();
                     services.AddScoped<IReportDataProvider, CatalogReportDataProvider>();
+                    services.AddScoped<IReportDataProvider, UniqueTitlesReportDataProvider>();
                     services.AddScoped<IReportDataProvider, IssuedBooksReportDataProvider>();
                     services.AddScoped<IReportDataProvider, OverdueBooksReportDataProvider>();
                     services.AddScoped<IReportDataProvider, FineReportDataProvider>();
@@ -220,7 +223,8 @@ namespace KicsitLibrary.Desktop
                     services.AddTransient<MyAccountViewModel>();
                     services.AddTransient<AuthorViewModel>();
                     services.AddTransient<PublisherViewModel>();
-                    services.AddTransient<DepartmentViewModel>();
+                    services.AddTransient<CategoriesViewModel>();
+                    services.AddTransient<RacksViewModel>();
                     services.AddTransient<StudentsManagementViewModel>();
                     services.AddTransient<FacultyStaffManagementViewModel>();
                     services.AddTransient<VisitRecordsViewModel>();
@@ -412,6 +416,10 @@ namespace KicsitLibrary.Desktop
                 await PendingRestoreProcessor.ImportResultAsync(context, databasePath);
             }
 
+            var memberLists = await context.SystemSettings.AsNoTracking()
+                .Where(setting => setting.Key == "ProgramList" || setting.Key == "DepartmentList")
+                .ToDictionaryAsync(setting => setting.Key, setting => setting.Value);
+            LibraryValidator.UseLists(memberLists.GetValueOrDefault("ProgramList"), memberLists.GetValueOrDefault("DepartmentList"));
             UiPreferences.Current.Apply(await context.SystemSettings
                 .AsNoTracking()
                 .Where(setting => setting.Group == "Interface" || setting.Group == "Institute")

@@ -156,7 +156,7 @@ gh repo rename Ilm-o-Kutub-System --repo OWNER/CURRENT_REPOSITORY
 - Added complete student and faculty/staff reservation eligibility, creation, queue, cancellation, expiry, availability, fulfillment, and query services.
 - Active, uncleared members are eligible only when they have no duplicate reservation, active issue for the same title, or unpaid/partial fine.
 - Queue order is deterministic by reservation date and record ID; only the first active queue member can be fulfilled.
-- Reservation expiry uses `ReservationExpiryDays`, defaulting safely to three days when the setting is absent or invalid.
+- Reservation expiry uses `ReservationExpiryDays`, defaulting safely to seven days when the setting is absent or invalid.
 - Returned available copies can mark the first queued reservation `Available` without automatically issuing the book.
 - Availability creates deduplicated in-app and email notification records; no email is sent automatically.
 - Missing recipient email creates a clear failed email record while preserving the in-app notification.

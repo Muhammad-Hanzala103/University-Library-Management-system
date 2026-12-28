@@ -274,11 +274,11 @@ public sealed class BackupService(
 
         if (!string.IsNullOrWhiteSpace(filter.SearchText))
         {
-            var search = filter.SearchText.Trim();
+            var search = filter.SearchText.Trim().ToLowerInvariant();
             query = query.Where(item =>
-                item.BackupFileName.Contains(search) ||
-                item.CreatedByUserName.Contains(search) ||
-                (item.Reason != null && item.Reason.Contains(search)));
+                item.BackupFileName.ToLower().Contains(search) ||
+                item.CreatedByUserName.ToLower().Contains(search) ||
+                (item.Reason != null && item.Reason.ToLower().Contains(search)));
         }
         if (!string.IsNullOrWhiteSpace(filter.Status))
         {

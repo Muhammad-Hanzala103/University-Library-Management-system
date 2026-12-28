@@ -60,13 +60,14 @@ The project is structured as a clean 6-project C# solution:
 
 ## 8. Modules
 * **Dashboard**: Overdue loans, unpaid fines, held copies, catalog and member totals.
-* **Book Catalog**: Titles, authors, publishers, categories and physical copies, with optional lookup by ISBN.
+* **Book Catalog**: Titles, authors, publishers, departments, categories and physical copies, with optional lookup by ISBN. Authors that were entered twice can be merged.
+* **Racks and Shelves**: Places of each library, created for many racks at once and shown when material is issued.
 * **Barcode Labels**: Code 39 labels for A4 sticker sheets and label printers.
 * **Import from Excel**: Books, students, faculty and staff from Excel or CSV, checked before anything is saved.
-* **Issue and Receive Material**: Eligibility check, loans, renewals, returns, fines and slips.
+* **Issue and Receive Material**: Eligibility check, loans, renewals, returns, fines and slips. Students and faculty have their own loan period.
 * **Reservations**: Waiting queue, copies held for pickup and pickup emails.
 * **Overdue Reminders, Fines and Notifications**: Reminders, payments, waivers and receipts, and the delivery state of every email.
-* **Members**: Students, faculty and staff, visitors, visitor feedback and library clearance with a PDF certificate.
+* **Members**: Students with frozen and left status and semester promotion, faculty and staff, visitors, visitor feedback and library clearance with a PDF certificate.
 * **Management**: Inventory, stock verification, audit records, documents, reports and activity logs.
 * **System**: Settings, users and approvals, backup and restore.
 
@@ -87,7 +88,7 @@ The database is one local SQLite file, `KicsitLibrary.db`, beside the program. I
 * **Staged Restore**: A database restore stages the candidate file, writes sidecar metadata, and prompts the user to restart, applying the changes before EF Core boots.
 
 ## 12. Reports and Analytics
-Generates 16 distinct administrative reports:
+Generates 17 distinct administrative reports:
 * Output formats include raw CSV, styled Excel (via ClosedXML), and lightweight PDF files.
 * Files default to timestamped, non-overwriting locations under the user's `Documents` folder.
 
@@ -97,7 +98,7 @@ Generates 16 distinct administrative reports:
 * Displays explicit status updates during runtime data root resolved checks, restore processing, and database seeding.
 
 ## 14. Testing Summary
-* **Automated tests**: 455, each with its own temporary database.
+* **Automated tests**: 467, each with its own temporary database.
 * **Linux**: 447 pass. Eight depend on file locks and path rules of Windows.
 * **Wine**: 454 pass. One needs PowerShell and passes on Linux with PowerShell 7.
 * **Real Windows**: Not run yet for this version.

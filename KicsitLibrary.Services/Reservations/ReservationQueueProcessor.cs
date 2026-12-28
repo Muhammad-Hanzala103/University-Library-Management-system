@@ -176,7 +176,7 @@ internal sealed class ReservationQueueProcessor(
     }
 
     public async Task<int> GetPickupDaysAsync(CancellationToken cancellationToken = default) =>
-        await ReadDaysAsync("ReservationExpiryDays", cancellationToken) ?? 3;
+        await ReadDaysAsync("ReservationExpiryDays", cancellationToken) ?? 7;
 
     /// <summary>How long a request may wait in the queue before a copy becomes available.</summary>
     public async Task<int> GetWaitingDaysAsync(CancellationToken cancellationToken = default) =>

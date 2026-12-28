@@ -19,6 +19,9 @@
                     <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Material type" Width="140">
                         <ComboBox ItemsSource="{Binding MaterialTypes}" SelectedItem="{Binding SelectedMaterialType}"/>
                     </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Department" Width="120">
+                        <ComboBox helpers:Hint.Text="All" ItemsSource="{Binding Departments}" SelectedValue="{Binding SelectedDepartmentId}" SelectedValuePath="Id" DisplayMemberPath="Name"/>
+                    </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Category" Width="160">
                         <ComboBox helpers:Hint.Text="All" ItemsSource="{Binding Categories}" SelectedValue="{Binding SelectedCategoryId}" SelectedValuePath="Id" DisplayMemberPath="Name"/>
                     </HeaderedContentControl>
@@ -32,6 +35,7 @@
                         <ComboBox ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort}"/>
                     </HeaderedContentControl>
                     <CheckBox Margin="0,0,8,20" VerticalAlignment="Bottom" Content="Available only" IsChecked="{Binding AvailableOnly}"/>
+                    <CheckBox Margin="0,0,8,20" VerticalAlignment="Bottom" Content="New arrivals" IsChecked="{Binding NewArrivalsOnly}" ToolTip="Titles bought in the last months. The number of months is set in Settings."/>
                     <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Clear Filters" Command="{Binding ClearFiltersCommand}" ToolTip="Show all records again."/>
                     <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Add Material" Command="{Binding AddBookCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Add a book, journal, magazine or newspaper." Visibility="{Binding CanManage, Converter={local:BooleanToVisibilityConverter}}"/>
                 </WrapPanel>
@@ -53,16 +57,16 @@
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Binding="{Binding Title, Mode=OneWay}" Header="Title" Width="2*" MinWidth="160"/>
                             <DataGridTextColumn Binding="{Binding Authors, Mode=OneWay}" Header="Author" Width="*" MinWidth="110"/>
-                            <DataGridTextColumn Binding="{Binding MaterialType, Mode=OneWay}" Header="Type" Width="85" MinWidth="85"/>
                             <DataGridTextColumn Binding="{Binding Category, Mode=OneWay}" Header="Category" Width="*" MinWidth="95"/>
-                            <DataGridTemplateColumn Header="ISBN / ISSN" Width="130" MinWidth="130" SortMemberPath="Identifier">
+                            <DataGridTemplateColumn Header="ISBN / ISSN" Width="125" MinWidth="125" SortMemberPath="Identifier">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Identifier}" Style="{StaticResource CopyTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="Click to copy"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Binding="{Binding Availability, Mode=OneWay}" Header="Available" Width="85" MinWidth="85"/>
+                            <DataGridTextColumn Binding="{Binding Location, Mode=OneWay}" Header="Place" Width="*" MinWidth="110"/>
+                            <DataGridTextColumn Binding="{Binding Availability, Mode=OneWay}" Header="Available" Width="80" MinWidth="80"/>
                             <DataGridTemplateColumn Header="Actions" Width="190" MinWidth="190">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -90,11 +94,14 @@
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="400"/>
+                        <ColumnDefinition Width="460"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="{Binding SelectedBook.Title}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                         <WrapPanel>
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Type">
+                                <TextBlock Text="{Binding SelectedBook.MaterialType}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
                             <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Author">
                                 <TextBlock Text="{Binding SelectedBook.Authors}" Style="{StaticResource BaseTextBlockStyle}"/>
                             </HeaderedContentControl>
@@ -110,6 +117,9 @@
                             <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Language">
                                 <TextBlock Text="{Binding SelectedBook.Language}" Style="{StaticResource BaseTextBlockStyle}"/>
                             </HeaderedContentControl>
+                            <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Place">
+                                <TextBlock Text="{Binding SelectedBook.Location}" Style="{StaticResource BaseTextBlockStyle}"/>
+                            </HeaderedContentControl>
                         </WrapPanel>
                         <TextBlock Text="{Binding SelectedBook.Description}" Style="{StaticResource SubtitleTextStyle}" MaxHeight="60"/>
                     </StackPanel>
@@ -122,15 +132,16 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Status" Width="100" MinWidth="100" SortMemberPath="AvailabilityStatus">
+                            <DataGridTemplateColumn Header="Status" Width="90" MinWidth="90" SortMemberPath="AvailabilityStatus">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding AvailabilityStatus, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Binding="{Binding RackNumber, Mode=OneWay}" Header="Rack" Width="70" MinWidth="70"/>
-                            <DataGridTextColumn Binding="{Binding ShelfNumber, Mode=OneWay}" Header="Shelf" Width="*"/>
+                            <DataGridTextColumn Binding="{Binding LibraryName, Mode=OneWay}" Header="Library" Width="*" MinWidth="70"/>
+                            <DataGridTextColumn Binding="{Binding RackNumber, Mode=OneWay}" Header="Rack" Width="58" MinWidth="58"/>
+                            <DataGridTextColumn Binding="{Binding ShelfNumber, Mode=OneWay}" Header="Shelf" Width="58" MinWidth="58"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>

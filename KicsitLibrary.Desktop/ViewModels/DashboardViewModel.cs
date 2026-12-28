@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -69,7 +70,7 @@ namespace KicsitLibrary.Desktop.ViewModels
             ];
             HoldingCards =
             [
-                new("Titles", $"{stats.TotalUniqueTitles:N0}", $"{stats.TotalAccessionCopies:N0} copies in total", "\uE82D", "Normal", ViewNames.BookCatalog),
+                new("Titles", $"{stats.TotalUniqueTitles:N0}", stats.TitlesByDepartment.Count == 0 ? $"{stats.TotalAccessionCopies:N0} copies in total" : $"{string.Join(", ", stats.TitlesByDepartment.Take(4))}. {stats.TotalAccessionCopies:N0} copies in total", "\uE82D", "Normal", ViewNames.BookCatalog),
                 new("Available copies", $"{stats.AvailableBooks:N0}", "On the shelf now", "\uE73E", "Normal", ViewNames.BookCatalog),
                 new("On loan", $"{stats.IssuedBooks:N0}", "With members", "\uE898", "Normal", ViewNames.ReceiveMaterial),
                 new("Held copies", $"{stats.ReservedBooks:N0}", "Set aside for reservations", "\uE72E", "Normal", ViewNames.Reservations),
@@ -86,10 +87,12 @@ namespace KicsitLibrary.Desktop.ViewModels
             OfficeCards =
             [
                 new("Fines this month", $"Rs. {stats.FineCollectedThisMonth:N0}", "Collected so far", "\uE8C7", "Normal", ViewNames.Fines),
-                new("Visitor records", $"{stats.VisitRecords:N0}", "Visits on file", "\uE8D4", "Normal", ViewNames.Visits),
+                stats.UpcomingVisits > 0
+                    ? new("Visits due soon", $"{stats.UpcomingVisits:N0}", $"{stats.NextVisit}. Read the last observations", "\uE8D4", "Warning", ViewNames.Visits)
+                    : new("Visitor records", $"{stats.VisitRecords:N0}", "Visits on file", "\uE8D4", "Normal", ViewNames.Visits),
                 new("Audit records", $"{stats.AuditRecords:N0}", "Audits on file", "\uE9D9", "Normal", ViewNames.AuditRecords),
                 new("Furniture and equipment", $"{stats.FurnitureEquipmentTotal:N0}", "Items in inventory", "\uE7B8", "Normal", ViewNames.Inventory),
-                new("New arrivals", $"{stats.NewArrivalsThisYear:N0}", "This year", "\uE710", "Normal", ViewNames.BookCatalog),
+                new("New arrivals", $"{stats.NewArrivals:N0}", $"Copies bought in the last {stats.NewArrivalMonths} months", "\uE710", "Normal", ViewNames.BookCatalog),
                 new("Activity today", $"{stats.TodayActivityCount:N0}", "Recorded actions", "\uE81C", "Normal", ViewNames.ActivityLogs)
             ];
         }

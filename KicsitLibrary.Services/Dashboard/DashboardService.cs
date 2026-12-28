@@ -23,7 +23,6 @@ namespace KicsitLibrary.Services.Dashboard
         {
             var localToday = DateTime.Today;
             var todayUtc = DateTime.SpecifyKind(localToday, DateTimeKind.Local).ToUniversalTime();
-            var currentYear = localToday.Year;
 
             var stats = new DashboardStats();
 
@@ -83,9 +82,31 @@ namespace KicsitLibrary.Services.Dashboard
                 new DateTime(localToday.Year, localToday.Month, 1));
 
             // Other counts
-            stats.NewArrivalsThisYear = await _context.NewArrivals
-                .Where(na => !na.IsDeleted && na.PurchaseYear == currentYear)
-                .SumAsync(na => na.Quantity);
+            stats.NewArrivalMonths = int.TryParse(
+                await _context.SystemSettings.Where(s => s.Key == "NewArrivalMonths").Select(s => s.Value).FirstOrDefaultAsync(),
+                out var months) && months > 0 ? months : 5;
+            var arrivedSince = localToday.AddMonths(-stats.NewArrivalMonths);
+            stats.NewArrivals = await _context.BookCopies.CountAsync(bc => bc.BookMaster.PurchaseDate >= arrivedSince);
+
+            stats.TitlesByDepartment = (await _context.BookMasters
+                    .GroupBy(bm => bm.DepartmentCategory.Name)
+                    .Select(group => new { group.Key, Count = group.Count() })
+                    .ToListAsync())
+                .OrderByDescending(item => item.Count)
+                .Select(item => $"{item.Key} {item.Count:N0}")
+                .ToList();
+
+            // The next inspection is announced ten days ahead, with time left to act on the last observations.
+            var followUpLimit = localToday.AddDays(11);
+            var followUps = await _context.VisitRecords
+                .Where(vr => vr.NextFollowUpDate >= localToday && vr.NextFollowUpDate < followUpLimit)
+                .OrderBy(vr => vr.NextFollowUpDate)
+                .Select(vr => new { vr.OrganizationName, vr.NextFollowUpDate })
+                .ToListAsync();
+            stats.UpcomingVisits = followUps.Count;
+            stats.NextVisit = followUps.Count == 0
+                ? string.Empty
+                : $"{followUps[0].OrganizationName} on {followUps[0].NextFollowUpDate:dd-MMM-yyyy}";
 
             stats.AuditRecords = await _context.AuditRecords.CountAsync(ar => !ar.IsDeleted);
             stats.VisitRecords = await _context.VisitRecords.CountAsync(vr => !vr.IsDeleted);

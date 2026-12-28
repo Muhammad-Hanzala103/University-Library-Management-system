@@ -122,7 +122,7 @@
                                 <TextBlock Text="{Binding Material.Title}" Style="{StaticResource BaseTextBlockStyle}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="46"/>
                                 <TextBlock Text="{Binding Material.AccessionNumber}" Style="{StaticResource CopyTextStyle}" ToolTip="Click to copy"/>
                                 <TextBlock Text="{Binding Material.Authors}" Style="{StaticResource CaptionTextStyle}" TextTrimming="CharacterEllipsis"/>
-                                <UniformGrid Columns="3" Margin="0,8,0,0">
+                                <UniformGrid Columns="4" Margin="0,8,0,0">
                                     <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Status">
                                         <TextBlock Text="{Binding Material.Status}" Style="{StaticResource BaseTextBlockStyle}"/>
                                     </HeaderedContentControl>
@@ -135,10 +135,10 @@
                                     <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Publisher">
                                         <TextBlock Text="{Binding Material.Publisher}" Style="{StaticResource BaseTextBlockStyle}"/>
                                     </HeaderedContentControl>
-                                    <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Location">
-                                        <TextBlock Text="{Binding Material.Location}" Style="{StaticResource BaseTextBlockStyle}"/>
-                                    </HeaderedContentControl>
                                 </UniformGrid>
+                                <HeaderedContentControl Style="{StaticResource DetailStyle}" Header="Location" Margin="0,2,0,0">
+                                    <TextBlock Text="{Binding Material.Location}" Style="{StaticResource BaseTextBlockStyle}"/>
+                                </HeaderedContentControl>
                                 <TextBlock Text="{Binding Material.BlockReason}" Style="{StaticResource ValidationMessageStyle}" Visibility="{Binding Material.BlockReason, Converter={local:StringVisibilityConverter}}"/>
                             </StackPanel>
                         </StackPanel>
@@ -153,7 +153,9 @@
                         <StackPanel>
                             <TextBlock Text="Checkout summary" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4"/>
                             <TextBlock Text="{Binding EligibilityMessage}" Style="{StaticResource BaseTextBlockStyle}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding DueDate, StringFormat='Due date {0}'}" Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,8"/>
+                            <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Due date" Width="190" HorizontalAlignment="Left" Margin="0,8,0,8">
+                                <DatePicker SelectedDate="{Binding DueDate}" ToolTip="The usual loan period is filled in. Choose another day when needed."/>
+                            </HeaderedContentControl>
                             <ItemsControl ItemsSource="{Binding Cart}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -161,6 +163,7 @@
                                             <Button DockPanel.Dock="Right" Content="Remove" Style="{StaticResource LinkButton}"
                                                     Command="{Binding DataContext.RemoveFromCartCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"/>
                                             <TextBlock Text="{Binding AccessionNumber}" Style="{StaticResource CopyTextStyle}" Width="120" ToolTip="Click to copy"/>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Location}" Style="{StaticResource CaptionTextStyle}" Margin="12,0,8,0"/>
                                             <TextBlock Text="{Binding Title}" Style="{StaticResource BaseTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
                                         </DockPanel>
                                     </DataTemplate>

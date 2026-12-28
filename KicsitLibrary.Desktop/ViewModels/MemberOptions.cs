@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using KicsitLibrary.Core.Entities;
+using KicsitLibrary.Core.Helpers;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
@@ -12,12 +14,13 @@ namespace KicsitLibrary.Desktop.ViewModels
         public static IReadOnlyList<string> Batches { get; } =
             Enumerable.Range(2018, DateTime.Today.Year + 1 - 2018 + 1).Reverse().Select(year => year.ToString()).ToList();
 
-        public static IReadOnlyList<string> Semesters { get; } =
-            ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
+        public static IReadOnlyList<string> Semesters => SemesterRules.All;
 
         public static IReadOnlyList<string> Sessions { get; } = ["Morning", "Evening"];
 
         public static IReadOnlyList<string> AccountStates { get; } = [Any, "Active", "Inactive"];
+
+        public static IReadOnlyList<string> StudentStateFilter { get; } = [Any, .. StudentStates.All];
 
         public static string? Selected(string? value) =>
             string.IsNullOrWhiteSpace(value) || value == Any ? null : value;

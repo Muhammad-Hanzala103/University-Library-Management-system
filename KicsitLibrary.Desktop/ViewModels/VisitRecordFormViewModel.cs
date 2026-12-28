@@ -109,6 +109,15 @@ namespace KicsitLibrary.Desktop.ViewModels
             }
         }
 
+        /// <summary>Inspections return about a year later, so the dashboard can announce the next one in time.</summary>
+        partial void OnVisitTypeChanged(string value)
+        {
+            if (_editingRecord == null && NextFollowUpDate == null && value is "Inspector" or "Auditor" or "ExternalVisit")
+            {
+                NextFollowUpDate = VisitDate.Date.AddYears(1);
+            }
+        }
+
         [RelayCommand]
         private async Task SaveAsync()
         {

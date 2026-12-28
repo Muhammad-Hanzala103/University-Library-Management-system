@@ -26,7 +26,10 @@
                 <StackPanel>
                     <TextBlock Text="Details" Style="{StaticResource CardTitleStyle}"/>
                     <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Title">
-                        <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" MaxLength="300"/>
+                        <StackPanel>
+                            <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" MaxLength="300"/>
+                            <TextBlock Text="{Binding TitleNotice}" Style="{StaticResource WarningTextStyle}" Visibility="{Binding TitleNotice, Converter={local:StringVisibilityConverter}}" Margin="0,6,0,0"/>
+                        </StackPanel>
                     </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Subtitle">
                         <TextBox Text="{Binding SubTitle, UpdateSourceTrigger=PropertyChanged}" MaxLength="300"/>
@@ -40,7 +43,7 @@
                             <ComboBox ItemsSource="{Binding MaterialTypes}" SelectedItem="{Binding SelectedMaterialType}"/>
                         </HeaderedContentControl>
                         <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Language">
-                            <TextBox Text="{Binding Language, UpdateSourceTrigger=PropertyChanged}"/>
+                            <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}"/>
                         </HeaderedContentControl>
                     </Grid>
                     <Grid>
@@ -60,11 +63,11 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="ISBN">
+                        <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="ISBN">
                             <TextBox Text="{Binding Isbn, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="For books"/>
                         </HeaderedContentControl>
                         <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="ISSN">
-                            <TextBox Text="{Binding Issn, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="For journals and magazines"/>
+                            <TextBox Text="{Binding Issn, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="For journals, magazines"/>
                         </HeaderedContentControl>
                     </Grid>
                     <Button Content="Fill From ISBN" Command="{Binding FetchMetadataCommand}" ToolTip="Look up title, authors and publisher on the internet. Check the result before saving." HorizontalAlignment="Left" Margin="0,0,0,12"/>
@@ -74,10 +77,10 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Publication year">
+                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Year">
                             <TextBox Text="{Binding PublicationYear, UpdateSourceTrigger=PropertyChanged}"/>
                         </HeaderedContentControl>
-                        <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Copyright year">
+                        <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Copyright">
                             <TextBox Text="{Binding CopyrightYear, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}"/>
                         </HeaderedContentControl>
                         <HeaderedContentControl Grid.Column="2" Style="{StaticResource FieldStyle}" Header="Place">
@@ -89,15 +92,15 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Binding">
-                            <TextBox Text="{Binding BindingType, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Hard or soft"/>
+                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Format">
+                            <ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}"/>
                         </HeaderedContentControl>
-                        <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Format">
-                            <TextBox Text="{Binding Format, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Print or PDF"/>
+                        <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Binding">
+                            <ComboBox ItemsSource="{Binding Bindings}" SelectedItem="{Binding BindingType}"/>
                         </HeaderedContentControl>
                     </Grid>
                     <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Physical description">
-                        <TextBox Text="{Binding PhysicalDescription, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Pages and size"/>
+                        <TextBox Text="{Binding PhysicalDescription, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="For example xii + 250 p."/>
                     </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Contents">
                         <TextBox Text="{Binding Contents, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="70"/>
@@ -186,9 +189,18 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2">
                     <TextBlock Text="Purchase and files" Style="{StaticResource CardTitleStyle}"/>
-                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Accession type">
-                        <TextBox Text="{Binding AccessionType, UpdateSourceTrigger=PropertyChanged}"/>
-                    </HeaderedContentControl>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Source">
+                            <ComboBox ItemsSource="{Binding Sources}" SelectedItem="{Binding Source}"/>
+                        </HeaderedContentControl>
+                        <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Bill number">
+                            <TextBox Text="{Binding BillNumber, UpdateSourceTrigger=PropertyChanged}"/>
+                        </HeaderedContentControl>
+                    </Grid>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -197,27 +209,15 @@
                         <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Purchase date">
                             <DatePicker SelectedDate="{Binding PurchaseDate}"/>
                         </HeaderedContentControl>
-                        <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Price (Rs.)">
+                        <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Price (Rs.)">
                             <TextBox Text="{Binding PurchasePrice, UpdateSourceTrigger=PropertyChanged}"/>
                         </HeaderedContentControl>
                     </Grid>
-                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Supplier">
-                        <TextBox Text="{Binding Supplier, UpdateSourceTrigger=PropertyChanged}"/>
-                    </HeaderedContentControl>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Bill number">
-                            <TextBox Text="{Binding BillNumber, UpdateSourceTrigger=PropertyChanged}"/>
-                        </HeaderedContentControl>
-                        <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Source">
-                            <TextBox Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"/>
-                        </HeaderedContentControl>
-                    </Grid>
-                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Store">
-                        <TextBox Text="{Binding StoreName, UpdateSourceTrigger=PropertyChanged}"/>
+                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Store or supplier">
+                        <StackPanel>
+                            <TextBox Text="{Binding StoreName, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Text="Required for purchased material." Style="{StaticResource CaptionTextStyle}" Visibility="{Binding IsStoreRequired, Converter={local:BooleanToVisibilityConverter}}" Margin="0,4,0,0"/>
+                        </StackPanel>
                     </HeaderedContentControl>
                     <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Cover picture">
                         <StackPanel>

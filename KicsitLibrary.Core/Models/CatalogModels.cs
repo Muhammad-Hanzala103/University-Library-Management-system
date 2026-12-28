@@ -22,6 +22,9 @@ namespace KicsitLibrary.Core.Models
         public int? DepartmentCategoryId { get; set; }
         public int? PublisherId { get; set; }
         public bool AvailableOnly { get; set; }
+
+        /// <summary>Only titles bought on or after this day.</summary>
+        public DateTime? PurchasedSince { get; set; }
         public CatalogSort Sort { get; set; } = CatalogSort.Title;
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 25;

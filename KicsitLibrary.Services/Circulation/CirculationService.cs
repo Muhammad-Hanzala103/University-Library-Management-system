@@ -57,16 +57,23 @@ namespace KicsitLibrary.Services.Circulation
         {
             if (string.IsNullOrWhiteSpace(identifier)) return null;
             var trimmed = identifier.Trim().ToLowerInvariant();
+
+            // Visiting staff has no personnel number and is found by CNIC, typed with or without dashes.
+            var cnic = LibraryValidator.DigitsOnly(trimmed).Length == 13 ? LibraryValidator.FormatCnic(trimmed) : null;
             if (type == MemberType.Student)
             {
                 return await _context.Students
                     .AsNoTracking()
-                    .FirstOrDefaultAsync(s => s.RegistrationNumber.ToLower() == trimmed);
+                    .Where(s => s.RegistrationNumber.ToLower() == trimmed || (cnic != null && s.CNIC == cnic))
+                    .OrderByDescending(s => s.RegistrationNumber.ToLower() == trimmed)
+                    .FirstOrDefaultAsync();
             }
 
             return await _context.FacultyStaff
                 .AsNoTracking()
-                .FirstOrDefaultAsync(fs => fs.PersonnelNumber.ToLower() == trimmed);
+                .Where(fs => fs.PersonnelNumber.ToLower() == trimmed || (cnic != null && fs.CNIC == cnic))
+                .OrderByDescending(fs => fs.PersonnelNumber.ToLower() == trimmed)
+                .FirstOrDefaultAsync();
         }
 
         public async Task<IEnumerable<IssueRecord>> GetActiveIssuesByMemberAsync(int memberId, MemberType memberType)
@@ -136,14 +143,17 @@ namespace KicsitLibrary.Services.Circulation
             bool isActive;
             bool isCleared;
             int maxAllowed;
+            string? stateMessage = null;
 
             if (memberType == MemberType.Student)
             {
                 var student = await _context.Students.AsNoTracking()
                     .Where(s => s.Id == memberId)
-                    .Select(s => new { s.ActiveStatus, s.ClearanceStatus })
                     .FirstOrDefaultAsync();
-                isActive = student?.ActiveStatus ?? false;
+                isActive = student?.AccountState == StudentStates.Active;
+                stateMessage = student?.AccountState is StudentStates.Frozen or StudentStates.Left
+                    ? $"This student is marked as {student.AccountStateText} and cannot borrow."
+                    : null;
                 isCleared = student?.ClearanceStatus == ClearanceStatus.Cleared;
                 maxAllowed = await ReadIntAsync("StudentIssueLimit", 3);
             }
@@ -175,7 +185,7 @@ namespace KicsitLibrary.Services.Circulation
                 .ToListAsync()).Sum();
 
             var message = !isActive
-                ? "Member account is deactivated or blocked."
+                ? stateMessage ?? "Member account is deactivated or blocked."
                 : isCleared
                     ? "Member has already been library cleared."
                     : hasOverdue
@@ -188,7 +198,9 @@ namespace KicsitLibrary.Services.Circulation
             return (dueDates.Count, maxAllowed, pendingFines, hasOverdue, message);
         }
 
-        public Task<int> GetIssueDaysAsync() => ReadIntAsync("DefaultIssueDays", 14);
+        public Task<int> GetIssueDaysAsync(MemberType memberType) => memberType == MemberType.Student
+            ? ReadIntAsync("DefaultIssueDays", 14)
+            : ReadIntAsync("FacultyIssueDays", 30);
 
         public Task<decimal> GetReplacementSurchargeAsync() =>
             ReadDecimalAsync("LostDamageSurcharge", ReturnFineCalculator.DefaultSurcharge);
@@ -196,7 +208,7 @@ namespace KicsitLibrary.Services.Circulation
         // ==========================================
         // CIRCULATION TRANSITIONS
         // ==========================================
-        public async Task<IssueRecord> IssueBookAsync(string accessionNumber, int memberId, MemberType memberType, int issuedByUserId)
+        public async Task<IssueRecord> IssueBookAsync(string accessionNumber, int memberId, MemberType memberType, int issuedByUserId, DateTime? dueDate = null)
         {
             await RequireAsync(Permissions.IssueBook);
             if (string.IsNullOrWhiteSpace(accessionNumber))
@@ -222,6 +234,16 @@ namespace KicsitLibrary.Services.Circulation
                 throw new InvalidOperationException($"Checkout Blocked: {eligibility.EligibilityMessage}");
             }
 
+            var days = await GetIssueDaysAsync(memberType);
+            if (dueDate.HasValue)
+            {
+                days = (dueDate.Value.Date - DateTime.Today).Days;
+                if (days is < 0 or > 365)
+                {
+                    throw new ArgumentException("The due date must be between today and one year from today.");
+                }
+            }
+
             var now = DateTime.UtcNow;
             var issueRecord = new IssueRecord
             {
@@ -231,7 +253,7 @@ namespace KicsitLibrary.Services.Circulation
                 StudentId = memberType == MemberType.Student ? memberId : null,
                 FacultyStaffId = memberType == MemberType.FacultyStaff ? memberId : null,
                 IssueDate = now,
-                ExpectedReturnDate = now.AddDays(await GetIssueDaysAsync()),
+                ExpectedReturnDate = now.AddDays(days),
                 FinePerDay = await ReadDecimalAsync("FinePerDay", 10),
                 IssuedByUserId = issuedByUserId
             };
@@ -387,7 +409,7 @@ namespace KicsitLibrary.Services.Circulation
             }
 
             // A full new loan period starts today. A renewal must never shorten the time the member already has.
-            var dueDate = DateTime.UtcNow.AddDays(await GetIssueDaysAsync());
+            var dueDate = DateTime.UtcNow.AddDays(await GetIssueDaysAsync(record.MemberType));
             if (dueDate.ToLocalTime().Date <= DateTime.SpecifyKind(record.ExpectedReturnDate, DateTimeKind.Utc).ToLocalTime().Date)
             {
                 throw new InvalidOperationException("This loan already has a full loan period from today.");

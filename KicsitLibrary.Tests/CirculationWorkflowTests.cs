@@ -195,7 +195,7 @@ public sealed class CirculationWorkflowTests
         await reservations.CreateReservationAsync(book.Id, second.Id, MemberType.Student);
         Assert.Equal(1, await reservations.ProcessQueuesAsync());
 
-        Assert.Equal(1, await reservations.ExpireOldReservationsAsync(DateTime.UtcNow.AddDays(4)));
+        Assert.Equal(1, await reservations.ExpireOldReservationsAsync(DateTime.UtcNow.AddDays(8)));
         await reservations.ProcessQueuesAsync();
 
         var items = await library.Fresh().Reservations.OrderBy(item => item.Id).ToListAsync();
@@ -231,7 +231,7 @@ public sealed class CirculationWorkflowTests
     {
         var library = await LibraryServices.CreateAsync(withEmail: false);
         await library.LoginAsync("librarian");
-        var student = await library.AddStudentAsync("232201020");
+        var student = await library.AddStudentAsync("232201001");
         await library.AddTitleAsync("Renewed", "RN-1");
         var issue = await library.Get<ICirculationService>().IssueBookAsync("RN-1", student.Id, MemberType.Student, 1);
         await SetDueAsync(library, issue.Id, daysUntilDue);

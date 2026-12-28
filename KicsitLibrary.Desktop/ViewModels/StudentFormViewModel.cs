@@ -8,7 +8,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Entities;
 using KicsitLibrary.Core.Enums;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
+using KicsitLibrary.Desktop.Helpers;
 
 namespace KicsitLibrary.Desktop.ViewModels
 {
@@ -18,6 +20,7 @@ namespace KicsitLibrary.Desktop.ViewModels
 
         private readonly IConsumerService _consumerService;
         private readonly Student? _editingStudent;
+        private readonly LiveCheck _duplicateCheck;
 
         [ObservableProperty]
         private string _windowTitle = "Register New Student";
@@ -82,8 +85,56 @@ namespace KicsitLibrary.Desktop.ViewModels
         [ObservableProperty]
         private int _registerNumber;
 
+        public IReadOnlyList<string> AccountStates => StudentStates.All;
+
         [ObservableProperty]
-        private bool _activeStatus = true;
+        private string _accountState = StudentStates.Active;
+
+        [ObservableProperty]
+        private string _accountStateNote = string.Empty;
+
+        [ObservableProperty]
+        private string _duplicateNotice = string.Empty;
+
+        partial void OnAccountStateChanged(string value) => AccountStateNote = value switch
+        {
+            StudentStates.Frozen => "A frozen student cannot borrow and keeps the current semester.",
+            StudentStates.Left => "The student left the institute and cannot borrow.",
+            StudentStates.Inactive => "The account is blocked.",
+            _ => string.Empty
+        };
+
+        partial void OnEmailChanged(string value) => RequestDuplicateCheck();
+
+        private void RequestDuplicateCheck()
+        {
+            if (!IsBusy)
+            {
+                _duplicateCheck.Request();
+            }
+        }
+
+        private async Task FindDuplicatesAsync()
+        {
+            var taken = new List<string>();
+            var number = RegistrationNumber.Trim();
+            if (number.Length > 0 && await _consumerService.IsStudentRegistrationNumberDuplicateAsync(number, _editingStudent?.Id))
+            {
+                taken.Add($"registration number {number}");
+            }
+
+            if (LibraryValidator.DigitsOnly(Cnic).Length == 13 && await _consumerService.IsStudentCNICDuplicateAsync(Cnic.Trim(), _editingStudent?.Id))
+            {
+                taken.Add($"CNIC {Cnic}");
+            }
+
+            if (LibraryValidator.IsEmailValid(Email) && await _consumerService.IsStudentEmailDuplicateAsync(Email.Trim(), _editingStudent?.Id))
+            {
+                taken.Add($"email {Email.Trim()}");
+            }
+
+            DuplicateNotice = taken.Count == 0 ? string.Empty : $"Already registered: {string.Join(", ", taken)}.";
+        }
 
         [ObservableProperty]
         private ClearanceStatus _clearanceStatus = ClearanceStatus.NotCleared;
@@ -102,7 +153,10 @@ namespace KicsitLibrary.Desktop.ViewModels
             if (digits != value)
             {
                 RegistrationNumber = digits;
+                return;
             }
+
+            RequestDuplicateCheck();
         }
 
         partial void OnCnicChanged(string value)
@@ -116,6 +170,8 @@ namespace KicsitLibrary.Desktop.ViewModels
                 {
                     Cnic = formatted;
                 }
+
+                RequestDuplicateCheck();
             }
             finally
             {
@@ -128,6 +184,8 @@ namespace KicsitLibrary.Desktop.ViewModels
             _consumerService = consumerService ?? throw new ArgumentNullException(nameof(consumerService));
             _editingStudent = editingStudent;
 
+            _duplicateCheck = new LiveCheck(FindDuplicatesAsync);
+            IsBusy = true;
             LoadDepartments();
 
             if (_editingStudent != null)
@@ -150,9 +208,16 @@ namespace KicsitLibrary.Desktop.ViewModels
                 PhotoPath = _editingStudent.PhotoPath ?? string.Empty;
                 PageNumber = _editingStudent.PageNumber;
                 RegisterNumber = _editingStudent.RegisterNumber;
-                ActiveStatus = _editingStudent.ActiveStatus;
+                AccountState = _editingStudent.AccountState;
+                if (AccountState != StudentStates.Active)
+                {
+                    AccountStateNote = $"{_editingStudent.AccountStateText}. {AccountStateNote}";
+                }
+
                 ClearanceStatus = _editingStudent.ClearanceStatus;
             }
+
+            IsBusy = false;
         }
 
         private void LoadDepartments()
@@ -241,6 +306,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                 return;
             }
 
+            await _duplicateCheck.StopAsync();
             IsBusy = true;
             ErrorMessage = string.Empty;
 
@@ -325,7 +391,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                 student.PhotoPath = string.IsNullOrWhiteSpace(PhotoPath) ? null : PhotoPath;
                 student.PageNumber = PageNumber;
                 student.RegisterNumber = RegisterNumber;
-                student.ActiveStatus = ActiveStatus;
+                student.SetAccountState(AccountState);
                 student.ClearanceStatus = ClearanceStatus;
 
                 if (_editingStudent == null)

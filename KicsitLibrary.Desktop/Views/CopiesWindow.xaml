@@ -36,21 +36,20 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTextColumn Binding="{Binding CopyNumber, Mode=OneWay}" Header="Copy" Width="55" MinWidth="55"/>
-                        <DataGridTemplateColumn Header="Status" Width="90" MinWidth="90" SortMemberPath="AvailabilityStatus">
+                        <DataGridTemplateColumn Header="Status" Width="100" MinWidth="100" SortMemberPath="AvailabilityStatus">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding AvailabilityStatus, Converter={local:WordsConverter}}" Style="{StaticResource StateTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Binding="{Binding PhysicalCondition, Mode=OneWay}" Header="Condition" Width="85" MinWidth="85"/>
-                        <DataGridTextColumn Binding="{Binding RackNumber, Mode=OneWay}" Header="Rack" Width="60" MinWidth="60"/>
-                        <DataGridTextColumn Binding="{Binding ShelfNumber, Mode=OneWay}" Header="Shelf" Width="60" MinWidth="60"/>
-                        <DataGridTextColumn Binding="{Binding Location, Mode=OneWay}" Header="Location" Width="*" MinWidth="75"/>
-                        <DataGridTemplateColumn Header="Actions" Width="90" MinWidth="90">
+                        <DataGridTextColumn Binding="{Binding PhysicalCondition, Mode=OneWay}" Header="Condition" Width="110" MinWidth="110"/>
+                        <DataGridTextColumn Binding="{Binding Location, Mode=OneWay}" Header="Place" Width="*" MinWidth="130"/>
+                        <DataGridTemplateColumn Header="Actions" Width="130" MinWidth="130">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Edit" Style="{StaticResource LinkButton}" Margin="0,0,6,0" Command="{Binding DataContext.EditCopyCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" ToolTip="Change the shelf, the condition or the status."/>
                                         <Button Content="Archive" Style="{StaticResource LinkButton}" Margin="0,0,6,0" Command="{Binding DataContext.DeleteCopyCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/>
                                     </StackPanel>
                                 </DataTemplate>
@@ -62,15 +61,15 @@
             <Border Grid.Column="1" Style="{StaticResource CardStyle}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                     <StackPanel>
-                        <TextBlock Text="Add a copy" Style="{StaticResource CardTitleStyle}"/>
+                        <TextBlock Text="{Binding FormTitle}" Style="{StaticResource CardTitleStyle}"/>
                         <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Accession number" Margin="0,0,0,12">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBox Text="{Binding AccessionNumber, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Must be unique" MaxLength="50"/>
-                                <Button Grid.Column="1" Content="Generate" Command="{Binding AutoGenerateAccessionCommand}" ToolTip="Use the next free number." Margin="8,0,0,0"/>
+                                <TextBox Text="{Binding AccessionNumber, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Must be unique" MaxLength="50" IsReadOnly="{Binding IsEditing}"/>
+                                <Button Grid.Column="1" Content="Generate" Command="{Binding AutoGenerateAccessionCommand}" ToolTip="Use the next free number." Margin="8,0,0,0" Visibility="{Binding IsEditing, Converter={local:BooleanToVisibilityConverter}, ConverterParameter=Inverse}"/>
                             </Grid>
                         </HeaderedContentControl>
                         <Grid>
@@ -85,6 +84,9 @@
                                 <TextBox Text="{Binding QrCode, UpdateSourceTrigger=PropertyChanged}"/>
                             </HeaderedContentControl>
                         </Grid>
+                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Library" Margin="0,0,0,12">
+                            <ComboBox ItemsSource="{Binding LibraryChoices}" Text="{Binding LibraryName, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" IsTextSearchEnabled="False"/>
+                        </HeaderedContentControl>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -92,10 +94,10 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Rack">
-                                <TextBox Text="{Binding RackName, UpdateSourceTrigger=PropertyChanged}"/>
+                                <ComboBox ItemsSource="{Binding RackChoices}" Text="{Binding RackName, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" IsTextSearchEnabled="False"/>
                             </HeaderedContentControl>
                             <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Shelf">
-                                <TextBox Text="{Binding ShelfName, UpdateSourceTrigger=PropertyChanged}"/>
+                                <ComboBox ItemsSource="{Binding ShelfChoices}" Text="{Binding ShelfName, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" IsTextSearchEnabled="False"/>
                             </HeaderedContentControl>
                             <HeaderedContentControl Grid.Column="2" Style="{StaticResource FieldStyle}" Header="Row" Margin="0,0,0,12">
                                 <TextBox Text="{Binding RowNumber, UpdateSourceTrigger=PropertyChanged}"/>
@@ -110,17 +112,27 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Source">
-                                <TextBox Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}"/>
+                                <ComboBox ItemsSource="{Binding Sources}" Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" IsTextSearchEnabled="False"/>
                             </HeaderedContentControl>
                             <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Condition" Margin="0,0,0,12">
-                                <TextBox Text="{Binding PhysicalCondition, UpdateSourceTrigger=PropertyChanged}"/>
+                                <ComboBox ItemsSource="{Binding Conditions}" Text="{Binding PhysicalCondition, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" IsTextSearchEnabled="False"/>
                             </HeaderedContentControl>
                         </Grid>
+                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Status" Margin="0,0,0,12" Visibility="{Binding CanChangeStatus, Converter={local:BooleanToVisibilityConverter}}">
+                            <ComboBox ItemsSource="{Binding Statuses}" SelectedItem="{Binding Status}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Converter={local:WordsConverter}}"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </HeaderedContentControl>
                         <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Remarks" Margin="0,0,0,12">
                             <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}"/>
                         </HeaderedContentControl>
                         <WrapPanel>
-                            <Button Content="Add Copy" Command="{Binding AddCopyCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
+                            <Button Content="{Binding SaveText}" Command="{Binding AddCopyCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
+                            <Button Content="Cancel" Command="{Binding CancelEditCommand}" ToolTip="Leave this copy as it is." Visibility="{Binding IsEditing, Converter={local:BooleanToVisibilityConverter}}" Margin="0,0,8,8"/>
                             <Button Content="Print Labels" Command="{Binding PrintLabelsCommand}" ToolTip="Print a barcode label for every copy of this title." Margin="0,0,8,8"/>
                         </WrapPanel>
                     </StackPanel>

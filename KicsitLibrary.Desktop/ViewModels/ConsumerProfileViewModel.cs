@@ -92,7 +92,7 @@ namespace KicsitLibrary.Desktop.ViewModels
                         Cnic = string.IsNullOrWhiteSpace(student.CNIC) ? "N/A" : KicsitLibrary.Core.Helpers.LibraryValidator.FormatCnic(student.CNIC);
                         Address = student.Address;
                         PhotoPath = student.PhotoPath ?? string.Empty;
-                        StatusDisplay = student.ActiveStatus ? "Active" : "Inactive";
+                        StatusDisplay = student.AccountStateText;
                     }
                 }
                 else

@@ -107,6 +107,10 @@
         <Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/>
     </Style>
 
+    <Style x:Key="WarningTextStyle" TargetType="TextBlock" BasedOn="{StaticResource ValidationMessageStyle}">
+        <Setter Property="Foreground" Value="{StaticResource WarningBrush}"/>
+    </Style>
+
     <!-- ============ Windows and surfaces ============ -->
     <Style x:Key="AppWindowStyle" TargetType="Window">
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>

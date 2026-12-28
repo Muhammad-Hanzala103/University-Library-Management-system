@@ -314,11 +314,11 @@ public sealed class RestoreService(
         var query = context.RestoreHistories.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(filter.SearchText))
         {
-            var search = filter.SearchText.Trim();
+            var search = filter.SearchText.Trim().ToLowerInvariant();
             query = query.Where(item =>
-                item.BackupFilePath.Contains(search) ||
-                item.RequestedByUserName.Contains(search) ||
-                (item.Reason != null && item.Reason.Contains(search)));
+                item.BackupFilePath.ToLower().Contains(search) ||
+                item.RequestedByUserName.ToLower().Contains(search) ||
+                (item.Reason != null && item.Reason.ToLower().Contains(search)));
         }
         if (!string.IsNullOrWhiteSpace(filter.Status))
         {

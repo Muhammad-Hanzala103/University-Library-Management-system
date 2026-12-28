@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using KicsitLibrary.Core;
 using KicsitLibrary.Core.Entities;
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core.Interfaces;
 
 namespace KicsitLibrary.Data
@@ -212,10 +213,15 @@ namespace KicsitLibrary.Data
                 { "StudentIssueLimit", ("3", "Maximum books a student can borrow", "Borrowing") },
                 { "FacultyIssueLimit", ("10", "Maximum books a faculty can borrow", "Borrowing") },
                 { "StaffIssueLimit", ("5", "Maximum books a staff member can borrow", "Borrowing") },
-                { "DefaultIssueDays", ("14", "Standard issue duration in days", "Borrowing") },
+                { "DefaultIssueDays", ("14", "Used when material is issued or renewed", "Borrowing") },
+                { "FacultyIssueDays", ("30", "Used when material is issued or renewed", "Borrowing") },
                 { "MaximumRenewals", ("2", "How often one loan may be extended. 0 turns renewals off", "Borrowing") },
-                { "ReservationExpiryDays", ("3", "Days a held copy waits for pickup before the next member is served", "Reservation") },
+                { "ReservationExpiryDays", ("7", "Days a held copy waits for pickup before the next member is served", "Reservation") },
                 { "PendingReservationDays", ("60", "Days a request may wait in the queue for a copy", "Reservation") },
+                { "RequireStandardNumber", ("True", "Turn this off while old material without a number is entered", "Catalog") },
+                { "NewArrivalMonths", ("5", "Counted from the purchase date", "Catalog") },
+                { "DepartmentList", (LibraryValidator.DefaultDepartments, "Used for members. Separate the names with commas", "Members") },
+                { "ProgramList", (LibraryValidator.DefaultPrograms, "Used for students. Separate the names with commas", "Members") },
                 { "ReservationWorkerEnabled", ("True", "Serve the reservation queue and expire old holds in the background", "Scheduler") },
                 { "ReservationWorkerIntervalMinutes", ("15", "Minutes between reservation queue checks", "Scheduler") },
                 { "ReservationWorkerLastRunAt", ("", "UTC time of the last reservation queue check", "Scheduler") },

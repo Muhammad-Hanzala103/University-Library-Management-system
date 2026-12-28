@@ -24,7 +24,8 @@ namespace KicsitLibrary.Desktop.Services
         public const string AddMaterialDialog = "AddMaterial";
         public const string AuthorsDialog = "Authors";
         public const string PublishersDialog = "Publishers";
-        public const string DepartmentsDialog = "Departments";
+        public const string CategoriesDialog = "Categories";
+        public const string RacksDialog = "Racks";
         public const string LabelsDialog = "Labels";
 
         private const string Core = "CORE";
@@ -43,7 +44,8 @@ namespace KicsitLibrary.Desktop.Services
             new("Add Material", Books, "\uE710", null, [Permissions.ManageBooks], AddMaterialDialog),
             new("Authors", Books, "\uE70F", null, [Permissions.ManageBooks], AuthorsDialog),
             new("Publishers", Books, "\uE731", null, [Permissions.ManageBooks], PublishersDialog),
-            new("Subject Categories", Books, "\uE8FD", null, [Permissions.ManageBooks], DepartmentsDialog),
+            new("Categories", Books, "\uE8FD", null, [Permissions.ManageBooks], CategoriesDialog),
+            new("Racks and Shelves", Books, "\uE8F1", null, [Permissions.ManageBooks], RacksDialog),
             new("Barcode Labels", Books, "\uE749", null, [Permissions.ManageBooks], LabelsDialog),
 
             new(ViewNames.IssueMaterial, Circulation, "\uE898", typeof(IssueMaterialViewModel), [Permissions.IssueBook]),

@@ -28,9 +28,10 @@ namespace KicsitLibrary.Desktop.ViewModels
             Type = MemberType.Student;
             Number = student.RegistrationNumber;
             Name = student.Name;
-            Detail = $"{student.Program}, batch {student.Batch}";
+            Detail = $"{student.Program}, semester {student.Semester}, batch {student.Batch}";
             Department = student.Department;
-            IsActive = student.ActiveStatus;
+            IsActive = student.AccountState == StudentStates.Active;
+            StatusText = student.AccountStateText;
             PhotoPath = string.IsNullOrWhiteSpace(student.PhotoPath) ? null : student.PhotoPath;
         }
 
@@ -43,6 +44,7 @@ namespace KicsitLibrary.Desktop.ViewModels
             Detail = member.Designation;
             Department = member.Department;
             IsActive = member.ActiveStatus;
+            StatusText = IsActive ? "Active" : "Inactive";
         }
 
         public int Id { get; }
@@ -53,7 +55,7 @@ namespace KicsitLibrary.Desktop.ViewModels
         public string Detail { get; }
         public string Department { get; }
         public bool IsActive { get; }
-        public string StatusText => IsActive ? "Active" : "Inactive";
+        public string StatusText { get; }
         public string? PhotoPath { get; }
 
         public static MemberCard? From(object? member) => member switch
