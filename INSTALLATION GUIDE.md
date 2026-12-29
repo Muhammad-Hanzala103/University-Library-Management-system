@@ -24,7 +24,7 @@ The result is `artifacts/deployment-smoke/publish.zip`.
 1. Extract the ZIP file into a normal folder such as `D:\Library`.
 2. Start `KicsitLibrary.Desktop.exe`. The program is not signed, so Windows may show a warning the first time. Choose **More info** and **Run anyway**.
 3. The first start creates an empty database with the built in accounts. Their first passwords are defined in `DbSeeder.cs` and are given out privately.
-4. **Change the password of every built in account**, or deactivate the accounts nobody uses, in **User Management**.
+4. Sign in as `superadmin`. The application asks for a new password at once and then closes the other built in accounts. Open the ones you need in **User Management** with **Reactivate**, which shows a temporary password for each.
 5. Check **Settings**: institution and library name, loan period, limits, renewals and fine per day.
 6. Use **Import from Excel** to add books and members. Save the template there, try ten rows first, and then import the full file.
 7. Turn on automatic backups in **Backup**, and copy the backups to another drive regularly.

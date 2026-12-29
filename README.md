@@ -80,7 +80,7 @@ The database is one local SQLite file, `KicsitLibrary.db`, beside the program. I
 * **Account requests**: Every request waits for an administrator, who also assigns the role.
 * **Roles**: Super Admin, Admin, Librarian, Assistant, Auditor, Viewer and member accounts see only the pages they may use, and the services check the permission again.
 * **Secrets**: SMTP and service passwords are encrypted with Windows DPAPI and are masked in the application, exports and logs.
-* **Built in accounts**: Created at the first start. Their passwords must be changed before real use.
+* **Built in accounts**: Created at the first start. Each asks for a new password at the first sign in, and unused ones are closed automatically.
 
 ## 11. Backup and Restore
 * **Online Backups**: Uses the SQLite native backup API, capturing active transaction snapshots safely.
@@ -98,7 +98,7 @@ Generates 17 distinct administrative reports:
 * Displays explicit status updates during runtime data root resolved checks, restore processing, and database seeding.
 
 ## 14. Testing Summary
-* **Automated tests**: 467, each with its own temporary database.
+* **Automated tests**: 468, each with its own temporary database.
 * **Linux**: 447 pass. Eight depend on file locks and path rules of Windows.
 * **Wine**: 454 pass. One needs PowerShell and passes on Linux with PowerShell 7.
 * **Real Windows**: Not run yet for this version.

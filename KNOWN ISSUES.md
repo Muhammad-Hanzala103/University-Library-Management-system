@@ -23,7 +23,7 @@ The state of the current version. Finished work is described in `README.md`.
 - Attachments of older audit and visit records can only be viewed. New files belong in **Documents**.
 
 ## 4. Things to Know
-- **Accounts:** the built in accounts start with known passwords. The application reminds their owners but does not force a change.
+- **Accounts:** the first password of a built in account must be changed at the first sign in. When the super administrator has done this, built in accounts that nobody used are closed. **Reactivate** in User Management opens one with a new temporary password.
 - **Secrets:** SMTP and service passwords are encrypted for one computer with DPAPI. After a move they must be entered again. The database itself is not encrypted, so protect the computer and the backups.
 - **Urdu in PDF:** Urdu is drawn with a font of the computer. It prints correctly but cannot be searched or copied. CSV and Excel keep it as text.
 - **ISBN lookup:** Google Books has a daily limit for everyone without a key, and Open Library contains wrong entries. Check the details before saving.

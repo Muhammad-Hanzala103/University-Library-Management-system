@@ -25,6 +25,9 @@ namespace KicsitLibrary.Data
 
         internal static string GetInitialPassword(string username) => InitialPasswords[username];
 
+        /// <summary>The user names of the accounts that every new database starts with.</summary>
+        public static IReadOnlyCollection<string> BuiltInAccounts => InitialPasswords.Keys;
+
         /// <summary>True while a built in account still has the password from the documentation.</summary>
         public static bool HasInitialPassword(User user, IPasswordHasher passwordHasher) =>
             InitialPasswords.TryGetValue(user.Username, out var password) &&

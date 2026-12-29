@@ -213,12 +213,60 @@ namespace KicsitLibrary.Services.Authentication
             User user)
         {
             user.LastLoginAt = DateTime.UtcNow;
+
+            // The first password of a built in account is written in the source code, so it opens the account only once.
+            if (DbSeeder.HasInitialPassword(user, _passwordHasher))
+            {
+                user.RequiresPasswordChange = true;
+            }
+
             await context.SaveChangesAsync();
             CurrentUser = user;
             _pendingTwoFactorUserId = null;
             await log.LogActivityAsync("Login", $"User {user.Username} logged in successfully.", user.Id);
+            if (!user.RequiresPasswordChange)
+            {
+                await CloseUnusedBuiltInAccountsAsync(context, log, user.Id);
+            }
+
             await QueueLoginAlertAsync(services, context, user);
             return new SignInResult { Status = SignInStatus.Succeeded, Message = "Signed in.", User = user };
+        }
+
+        /// <summary>
+        /// Once the super administrator has a private password, the built in accounts that nobody ever used are
+        /// closed. User Management opens them again with a new temporary password.
+        /// </summary>
+        private async Task CloseUnusedBuiltInAccountsAsync(KicsitLibraryDbContext context, IActivityLogService log, int userId)
+        {
+            if (!await context.UserRoles.AnyAsync(item => item.UserId == userId && item.Role.Name == RoleNames.SuperAdmin))
+            {
+                return;
+            }
+
+            var names = DbSeeder.BuiltInAccounts.ToList();
+            var unused = (await context.Users
+                    .Where(item => item.Id != userId && item.IsActive && item.LastLoginAt == null && names.Contains(item.Username))
+                    .ToListAsync())
+                .Where(item => DbSeeder.HasInitialPassword(item, _passwordHasher))
+                .ToList();
+            if (unused.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var account in unused)
+            {
+                account.IsActive = false;
+                account.AccountStatus = AccountStatuses.Deactivated;
+                account.ApprovalRemarks = "Closed automatically because it was never used and still had its first password.";
+            }
+
+            await context.SaveChangesAsync();
+            await log.LogActivityAsync(
+                "Unused Accounts Closed",
+                $"These built in accounts still had their first password: {string.Join(", ", unused.Select(item => item.Username))}.",
+                userId);
         }
 
         private async Task<SignInResult> RejectPasswordAsync(
@@ -640,6 +688,7 @@ namespace KicsitLibrary.Services.Authentication
             }
 
             await logService.LogActivityAsync("Change Password", "User changed password successfully.", userId);
+            await CloseUnusedBuiltInAccountsAsync(context, logService, userId);
             return true;
         }
 

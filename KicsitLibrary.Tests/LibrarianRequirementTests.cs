@@ -280,6 +280,33 @@ public sealed class LibrarianRequirementTests
     }
 
     [Fact]
+    public async Task BuiltInAccounts_LoseTheirFirstPassword()
+    {
+        await using var library = await LibraryServices.CreateAsync(withEmail: false);
+        await library.LoginAsync("librarian");
+        await library.LoginAsync("superadmin");
+        var user = library.Authentication.CurrentUser!;
+        Assert.True(user.RequiresPasswordChange);
+        Assert.True(await library.Fresh().Users.AllAsync(item => item.IsActive));
+
+        Assert.True(await library.Authentication.ChangePasswordAsync(user.Id, LibraryServices.PasswordOf("superadmin"), "Library2026"));
+        Assert.False(user.RequiresPasswordChange);
+
+        // The librarian works already and is asked at the next sign in. The unused accounts are closed.
+        var open = await library.Fresh().Users.Where(item => item.IsActive).OrderBy(item => item.Username).Select(item => item.Username).ToListAsync();
+        Assert.Equal(["librarian", "superadmin"], open);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => library.Authentication.LoginAsync("assistant", LibraryServices.PasswordOf("assistant")));
+
+        Assert.NotNull(await library.Authentication.LoginAsync("superadmin", "Library2026"));
+        var assistant = await library.Fresh().Users.SingleAsync(item => item.Username == "assistant");
+        var opened = await library.Get<IAccountService>().ReactivateAsync(assistant.Id);
+        Assert.True(opened.Succeeded, opened.Message);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => library.Authentication.LoginAsync("assistant", LibraryServices.PasswordOf("assistant")));
+        Assert.NotNull(await library.Authentication.LoginAsync("assistant", opened.TemporaryPassword!));
+        Assert.True(library.Authentication.CurrentUser!.RequiresPasswordChange);
+    }
+
+    [Fact]
     public void MemberLists_ComeFromTheSettings()
     {
         try
