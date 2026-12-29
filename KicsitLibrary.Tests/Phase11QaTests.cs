@@ -241,17 +241,17 @@ namespace KicsitLibrary.Tests
         public void Student_PhoneValidation_Works()
         {
             var phoneRegex = new System.Text.RegularExpressions.Regex(@"^\+?[0-9\s\-]{7,15}$");
-            Assert.False(phoneRegex.IsMatch("abc-123"));
-            Assert.True(phoneRegex.IsMatch("+92-300-1234567"));
-            Assert.True(phoneRegex.IsMatch("03001234567"));
+            Assert.DoesNotMatch(phoneRegex, "abc-123");
+            Assert.Matches(phoneRegex, "+92-300-1234567");
+            Assert.Matches(phoneRegex, "03001234567");
         }
 
         [Fact]
         public void Student_EmailValidation_Works()
         {
             var emailRegex = new System.Text.RegularExpressions.Regex(@"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$");
-            Assert.False(emailRegex.IsMatch("invalid-email"));
-            Assert.True(emailRegex.IsMatch("valid.student@university.edu"));
+            Assert.DoesNotMatch(emailRegex, "invalid-email");
+            Assert.Matches(emailRegex, "valid.student@university.edu");
         }
 
         [Fact]
