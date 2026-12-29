@@ -142,7 +142,7 @@
                             ToolTip="Show or hide the menu text" AutomationProperties.Name="Show or hide the menu text">
                         <TextBlock Text="&#xE700;" Style="{StaticResource IconTextStyle}" FontSize="18"/>
                     </Button>
-                    <TextBlock Text="{Binding Title}" Style="{StaticResource TitleTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource TitleTextStyle}" VerticalAlignment="Center" Margin="0,0,20,0" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
             </Border>
             <Border Grid.Row="1" Background="{DynamicResource WarningSoftBrush}" Padding="24,8"

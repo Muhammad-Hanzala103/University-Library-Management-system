@@ -84,7 +84,7 @@ namespace KicsitLibrary.Desktop
             var culture = (CultureInfo)CultureInfo.CurrentCulture.Clone();
             culture.DateTimeFormat.ShortDatePattern = "dd-MMM-yyyy";
             CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = culture;
-            ComboBoxWheel.Register();
+            PageWheel.Register();
 
             AppHost = Host.CreateDefaultBuilder()
                 .ConfigureAppConfiguration((context, config) =>
@@ -276,7 +276,8 @@ namespace KicsitLibrary.Desktop
             splash.Show();
             try
             {
-                if (!await PrepareDatabaseAsync(splash, resetLink))
+                // On a slow disk this takes a while. It runs beside the interface so that the loading screen keeps moving.
+                if (!await Task.Run(() => PrepareDatabaseAsync(splash, resetLink)))
                 {
                     splash.Close();
                     Shutdown();
@@ -286,7 +287,7 @@ namespace KicsitLibrary.Desktop
                 // Background services start only after the database is ready for them.
                 splash.UpdateStatus("Starting background services...");
                 AppHost.Services.GetRequiredService<OverdueSchedulerStartupSignal>().MarkReady();
-                await AppHost.StartAsync();
+                await Task.Run(() => AppHost.StartAsync());
             }
             catch (Exception ex)
             {
@@ -421,12 +422,17 @@ namespace KicsitLibrary.Desktop
                 .Where(setting => setting.Key == "ProgramList" || setting.Key == "DepartmentList")
                 .ToDictionaryAsync(setting => setting.Key, setting => setting.Value);
             LibraryValidator.UseLists(memberLists.GetValueOrDefault("ProgramList"), memberLists.GetValueOrDefault("DepartmentList"));
-            UiPreferences.Current.Apply(await context.SystemSettings
+            var preferences = await context.SystemSettings
                 .AsNoTracking()
                 .Where(setting => setting.Group == "Interface" || setting.Group == "Institute")
-                .ToDictionaryAsync(setting => setting.Key, setting => setting.Value));
+                .ToDictionaryAsync(setting => setting.Key, setting => setting.Value);
+            await splash.Dispatcher.InvokeAsync(() => UiPreferences.Current.Apply(preferences));
             return true;
         }
+
+        /// <summary>Shows a message in front of the loading screen. The start itself runs on another thread.</summary>
+        private static void ShowOnStart(string text, string title, MessageBoxButton button, MessageBoxImage image) =>
+            Current.Dispatcher.Invoke(() => MessageBox.Show(text, title, button, image));
 
         private static async Task<bool> TakeOwnershipAsync(
             IDatabaseOwnershipService ownership,
@@ -439,7 +445,7 @@ namespace KicsitLibrary.Desktop
             {
                 if (resetLink == null || !await ApplicationActivation.TrySendToRunningInstanceAsync(resetLink))
                 {
-                    MessageBox.Show(
+                    ShowOnStart(
                         $"{ProductBrand.Name} is already running on this computer.",
                         ProductBrand.Name,
                         MessageBoxButton.OK,
@@ -468,7 +474,7 @@ namespace KicsitLibrary.Desktop
                 });
                 if (pendingRestore != null)
                 {
-                    MessageBox.Show(
+                    ShowOnStart(
                         pendingRestore.Succeeded
                             ? "The backup was restored. Sign in with a password from that backup."
                             : $"The backup was not restored and your current data was kept.\n\n{pendingRestore.ErrorMessage}",

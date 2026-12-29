@@ -412,7 +412,7 @@ public sealed class BackupRetentionService(
         }
 
         var segments = path.Split(
-            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+            new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
             StringSplitOptions.RemoveEmptyEntries);
         return segments.Contains(directoryName, StringComparer.OrdinalIgnoreCase);
     }

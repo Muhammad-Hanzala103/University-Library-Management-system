@@ -24,7 +24,7 @@ namespace KicsitLibrary.Reports.Export
             value = string.Join(
                 "_",
                 value.Split(
-                    [' ', '_'],
+                    new[] { ' ', '_' },
                     StringSplitOptions.RemoveEmptyEntries));
             return string.IsNullOrWhiteSpace(value) ? "Report" : value;
         }
