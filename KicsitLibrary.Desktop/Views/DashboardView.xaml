@@ -7,13 +7,13 @@
         <DataTemplate x:Key="DashboardCardTemplate">
             <Button Command="{Binding DataContext.OpenCardCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
                     Style="{StaticResource SecondaryButton}" HorizontalContentAlignment="Stretch" Padding="16,12" Margin="0,0,12,12"
-                    BorderBrush="{StaticResource DividerBrush}" ToolTip="{Binding Hint}">
+                    BorderBrush="{DynamicResource DividerBrush}" ToolTip="{Binding Hint}">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Glyph}" Style="{StaticResource IconTextStyle}" FontSize="20" VerticalAlignment="Top"
-                               Foreground="{Binding Tone, Converter={local:ToneConverter}}"/>
+                               helpers:Tone.State="{Binding Tone}"/>
                     <StackPanel>
                         <TextBlock Text="{Binding Title}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding Value}" Style="{StaticResource MetricTextStyle}" Foreground="{Binding Tone, Converter={local:ToneConverter}}"/>
+                        <TextBlock Text="{Binding Value}" Style="{StaticResource MetricTextStyle}" helpers:Tone.State="{Binding Tone}"/>
                         <TextBlock Text="{Binding Detail}" Style="{StaticResource HelpTextStyle}"/>
                     </StackPanel>
                 </DockPanel>

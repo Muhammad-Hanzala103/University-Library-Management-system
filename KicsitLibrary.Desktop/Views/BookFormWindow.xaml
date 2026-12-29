@@ -152,7 +152,7 @@
                         <Button Grid.Column="1" Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Add" Command="{Binding AddAuthorCommand}" ToolTip="Add this name as a new author."/>
                     </Grid>
                     <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Authors">
-                        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8" Height="150">
+                        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8" Height="150">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                                 <ItemsControl ItemsSource="{Binding VisibleAuthors}">
                                     <ItemsControl.ItemTemplate>

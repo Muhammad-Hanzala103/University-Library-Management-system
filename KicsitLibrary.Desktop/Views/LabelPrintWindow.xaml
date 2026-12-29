@@ -81,7 +81,7 @@
                         <TextBlock Text="{Binding Summary}" Style="{StaticResource BaseTextBlockStyle}" FontWeight="SemiBold" Margin="0,0,0,4"/>
                         <TextBlock Text="{Binding Warning}" Style="{StaticResource ValidationMessageStyle}" Visibility="{Binding Warning, Converter={local:StringVisibilityConverter}}"/>
                     </StackPanel>
-                    <Border Grid.Row="1" Background="{StaticResource SubtleBgBrush}" CornerRadius="6" Padding="10" Margin="0,8,0,0">
+                    <Border Grid.Row="1" Background="{DynamicResource SubtleBgBrush}" CornerRadius="6" Padding="10" Margin="0,8,0,0">
                         <Image Source="{Binding Preview}" Stretch="Uniform"/>
                     </Border>
                 </Grid>

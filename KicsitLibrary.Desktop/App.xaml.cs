@@ -259,6 +259,7 @@ namespace KicsitLibrary.Desktop
 
         protected override async void OnStartup(StartupEventArgs e)
         {
+            ThemeManager.Current.Start();
             base.OnStartup(e);
             PasswordResetLink? resetLink = null;
             foreach (var argument in e.Args)

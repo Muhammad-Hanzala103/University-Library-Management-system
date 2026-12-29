@@ -3,32 +3,45 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:KicsitLibrary.Desktop"
         xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers"
-        Title="Ilm-o-Kutub System" WindowStartupLocation="CenterScreen" Width="900" Height="620" MinWidth="460" MinHeight="560" ResizeMode="CanResize"
+        xmlns:views="clr-namespace:KicsitLibrary.Desktop.Views"
+        Title="Ilm-o-Kutub System" WindowStartupLocation="CenterScreen" Width="1080" Height="700" MinWidth="900" MinHeight="620" ResizeMode="CanResize"
         Style="{StaticResource AppWindowStyle}" helpers:DialogBehavior.CloseWithViewModel="True">
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="460"/>
+            <ColumnDefinition Width="480"/>
         </Grid.ColumnDefinitions>
-        <Border Background="{StaticResource DarkSurfaceBrush}" Padding="40">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Text="{Binding Source={x:Static helpers:UiPreferences.Current}, Path=OrganizationName}" Foreground="{StaticResource TextOnDarkBrush}"
-                           FontSize="{StaticResource FontLabel}" TextWrapping="Wrap"/>
-                <StackPanel VerticalAlignment="Center">
-                    <Border Width="56" Height="56" CornerRadius="8" Background="{StaticResource PrimaryBrush}" HorizontalAlignment="Left" Margin="0,0,0,20">
-                        <TextBlock Text="&#xE82D;" Style="{StaticResource IconTextStyle}" FontSize="28" Foreground="{StaticResource TextLightBrush}"/>
-                    </Border>
-                    <TextBlock Text="{Binding Source={x:Static helpers:UiPreferences.Current}, Path=ApplicationName}" Style="{StaticResource DisplayTextStyle}"
-                               Foreground="{StaticResource TextLightBrush}" TextWrapping="Wrap"/>
-                    <Border Width="48" Height="3" Background="{StaticResource AccentSoftBrush}" HorizontalAlignment="Left" Margin="0,12"/>
-                    <TextBlock Text="{Binding Source={x:Static helpers:UiPreferences.Current}, Path=LibraryName}" Foreground="{StaticResource TextOnDarkBrush}"
-                               FontSize="{StaticResource FontLargeBody}" TextWrapping="Wrap"/>
+        <Grid Background="{DynamicResource BrandBrush}" ClipToBounds="True">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Rectangle Grid.RowSpan="3" Fill="{StaticResource BrandPattern}"/>
+            <DockPanel Margin="32,28,32,0">
+                <Image Source="{StaticResource BrandLogo}" Width="52" Height="52"/>
+                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Source={x:Static helpers:UiPreferences.Current}, Path=ApplicationName}" Foreground="{DynamicResource OnBrandBrush}"
+                               FontSize="{StaticResource FontSection}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Source={x:Static helpers:UiPreferences.Current}, Path=LibraryName}" Foreground="{DynamicResource OnBrandMutedBrush}"
+                               FontSize="{StaticResource FontBody}" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </DockPanel>
-        </Border>
-        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Focusable="False" Background="{StaticResource CardBgBrush}">
-            <StackPanel Margin="48,32" VerticalAlignment="Center">
-                <TextBlock Text="Sign in" Style="{StaticResource TitleTextStyle}" Margin="0,0,0,18"/>
+            <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="32,12">
+                <Path Data="{StaticResource BrandUrduName}" Fill="{DynamicResource BrandGoldBrush}" Stretch="Uniform" MaxWidth="330" HorizontalAlignment="Left"/>
+                <TextBlock Text="Knowledge and books, in good order." Foreground="{DynamicResource OnBrandBrush}" FontSize="{StaticResource FontPage}" FontWeight="SemiBold"
+                           TextWrapping="Wrap" Margin="0,22,0,0"/>
+            </StackPanel>
+            <views:BookShelf Grid.Row="2"/>
+            <TextBlock Grid.Row="3" Text="{Binding Source={x:Static helpers:UiPreferences.Current}, Path=OrganizationName}" Foreground="{DynamicResource OnBrandMutedBrush}"
+                       FontSize="{StaticResource FontLabel}" TextWrapping="Wrap" Margin="32,14,32,18"/>
+        </Grid>
+        <Grid Grid.Column="1" Background="{DynamicResource CardBgBrush}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel Margin="56,48,56,32" VerticalAlignment="Center">
+                <TextBlock Text="Sign in" Style="{StaticResource DisplayTextStyle}"/>
+                <TextBlock Text="Use your library account." Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,22"/>
                 <TextBlock Text="{Binding InfoMessage}" Style="{StaticResource StatusMessageStyle}" Margin="0,0,0,12"/>
 
                 <StackPanel Visibility="{Binding IsTwoFactorStep, Converter={local:BooleanToVisibilityConverter}, ConverterParameter=Inverse}">
@@ -40,7 +53,7 @@
                     </HeaderedContentControl>
                     <Button Content="Forgot password?" Command="{Binding ForgotPasswordCommand}" Style="{StaticResource LinkButton}" HorizontalAlignment="Right" Margin="0,0,0,10" TabIndex="3"/>
                     <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ValidationMessageStyle}" Margin="0,0,0,12"/>
-                    <Button Content="Sign In" Command="{Binding LoginCommand}" Style="{StaticResource PrimaryButton}" Height="42" TabIndex="2"
+                    <Button Content="Sign In" Command="{Binding LoginCommand}" Style="{StaticResource PrimaryButton}" Height="44" TabIndex="2"
                             IsDefault="{Binding IsTwoFactorStep, Converter={local:InvertedBooleanConverter}}"/>
 
                     <TextBlock Text="or" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Center" Margin="0,14"/>
@@ -48,10 +61,13 @@
                     <Button Content="Continue with Google" Command="{Binding SignInWithGoogleCommand}" ToolTip="{Binding GoogleHint}" TabIndex="5"/>
                     <Button Content="Cancel the browser sign in" Command="{Binding CancelBrowserSignInCommand}" Style="{StaticResource LinkButton}" Margin="0,8,0,0"
                             HorizontalAlignment="Center" Visibility="{Binding IsWaitingForBrowser, Converter={local:BooleanToVisibilityConverter}}"/>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0" Visibility="{Binding CanRequestAccount, Converter={local:BooleanToVisibilityConverter}}">
-                        <TextBlock Text="No account yet?" Style="{StaticResource SubtitleTextStyle}" VerticalAlignment="Center"/>
-                        <Button Content="Create Account" Command="{Binding CreateAccountCommand}" Style="{StaticResource LinkButton}" TabIndex="6"/>
-                    </StackPanel>
+                    <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,16,0,0" Margin="0,20,0,0"
+                            Visibility="{Binding CanRequestAccount, Converter={local:BooleanToVisibilityConverter}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Create Account" Command="{Binding CreateAccountCommand}" TabIndex="6"/>
+                            <TextBlock Text="New to the library?" Style="{StaticResource SubtitleTextStyle}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
                 </StackPanel>
 
                 <StackPanel Visibility="{Binding IsTwoFactorStep, Converter={local:BooleanToVisibilityConverter}}">
@@ -60,7 +76,7 @@
                     </HeaderedContentControl>
                     <TextBlock Text="Enter the code from the email, or one of your recovery codes." Style="{StaticResource HelpTextStyle}" Margin="0,0,0,12"/>
                     <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ValidationMessageStyle}" Margin="0,0,0,12"/>
-                    <Button Content="Verify" Command="{Binding VerifyCodeCommand}" Style="{StaticResource PrimaryButton}" Height="42" IsDefault="{Binding IsTwoFactorStep}"/>
+                    <Button Content="Verify" Command="{Binding VerifyCodeCommand}" Style="{StaticResource PrimaryButton}" Height="44" IsDefault="{Binding IsTwoFactorStep}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
                         <Button Content="Send a new code" Command="{Binding ResendCodeCommand}" Style="{StaticResource LinkButton}"/>
                         <Button Content="Back to sign in" Command="{Binding BackToPasswordCommand}" Style="{StaticResource LinkButton}" Margin="16,0,0,0"/>
@@ -69,5 +85,7 @@
                 <ProgressBar IsIndeterminate="{Binding IsBusy}" Height="3" Margin="0,14,0,0" Visibility="{Binding IsBusy, Converter={local:BooleanToVisibilityConverter}}"/>
             </StackPanel>
         </ScrollViewer>
+            <Button Style="{StaticResource ThemeToggleButton}" Margin="0,12,12,0" HorizontalAlignment="Right" VerticalAlignment="Top" TabIndex="9"/>
+        </Grid>
     </Grid>
 </Window>

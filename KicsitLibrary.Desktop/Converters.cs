@@ -182,43 +182,6 @@ namespace KicsitLibrary.Desktop
         public override object ProvideValue(IServiceProvider serviceProvider) => this;
     }
 
-    /// <summary>
-    /// Finds the colour of a state. The text always says the state as well, so colour is never the only signal.
-    /// Use the parameter "Soft" for the background.
-    /// </summary>
-    public class ToneConverter : MarkupExtension, IValueConverter
-    {
-        private static readonly string[] Danger =
-            ["overdue", "late", "unpaid", "failed", "lost", "missing", "rejected", "deactivated", "criticalfailure", "danger", "mismatch", "problem"];
-
-        private static readonly string[] Success =
-            ["available", "paid", "sent", "completed", "cleared", "approved", "active", "closed", "passed", "returned", "readyforpickup", "ready", "success"];
-
-        private static readonly string[] Warning =
-            ["pending", "partial", "queued", "damaged", "reserved", "expired", "retrypending", "smtpnotconfigured", "underreview",
-             "underrepair", "waived", "new", "inprogress", "pendingapproval", "pendingrestart", "notcleared", "rolledback",
-             "completedwithwarnings", "warning", "notsent"];
-
-        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        {
-            var text = (value?.ToString() ?? string.Empty).Replace(" ", string.Empty).ToLowerInvariant();
-            var tone = text.Contains("overdue") || text.Contains("late") || Danger.Contains(text)
-                ? "Danger"
-                : Success.Contains(text)
-                    ? "Success"
-                    : Warning.Contains(text) ? "Warning" : null;
-            var key = parameter as string == "Soft"
-                ? tone == null ? "SubtleBgBrush" : $"{tone}SoftBrush"
-                : tone == null ? "TextDarkBrush" : $"{tone}Brush";
-            return Application.Current.FindResource(key);
-        }
-
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
-            Binding.DoNothing;
-
-        public override object ProvideValue(IServiceProvider serviceProvider) => this;
-    }
-
     /// <summary>Loads a picture without locking the file. A missing or damaged picture shows nothing.</summary>
     public class ImagePathConverter : MarkupExtension, IValueConverter
     {

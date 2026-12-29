@@ -19,7 +19,7 @@ The state of the current version. Finished work is described in `README.md`.
 ## 3. Missing Features
 - Fines count every day, including holidays.
 - Library cards are shown on screen but have no print layout.
-- There is no online catalog for students and no dark theme.
+- There is no online catalog for students.
 - Attachments of older audit and visit records can only be viewed. New files belong in **Documents**.
 
 ## 4. Things to Know

@@ -31,7 +31,7 @@
                             <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Search" Margin="0,0,0,12">
                                 <TextBox Text="{Binding MemberSearch, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Name, number or CNIC"/>
                             </HeaderedContentControl>
-                            <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="4">
+                            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="4">
                                 <ListBox ItemsSource="{Binding Members}" SelectedItem="{Binding SelectedMember}" Height="196">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
@@ -51,7 +51,7 @@
                             <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Search" Margin="0,0,0,12">
                                 <TextBox Text="{Binding MaterialSearch, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Title, author, ISBN or accession number"/>
                             </HeaderedContentControl>
-                            <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="4">
+                            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="4">
                                 <ListBox ItemsSource="{Binding Materials}" SelectedItem="{Binding SelectedMaterial}" Height="258">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>

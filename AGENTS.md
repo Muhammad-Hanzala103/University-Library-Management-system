@@ -23,17 +23,15 @@ This document outlines the strict guidelines and patterns that any AI coding age
 ---
 
 ## 3. UI Styling & Theme Constraints
-- **Ilm-o-Kutub Management Theme**: Use colors defined in [Colors.xaml](file:///c:/Project/University-Library-Management-system/KicsitLibrary.Desktop/Themes/Colors.xaml) via static resources:
-  - Sidebar: `#0F172A` (`DarkSurfaceBrush`)
-  - Sidebar selected: `#0F766E` (`PrimaryBrush`)
-  - Primary action: `#0F766E` (`PrimaryBrush`)
-  - Primary hover: `#115E59` (`PrimaryDarkBrush`)
-  - Accent: `#D97706` (`AccentBrush`), soft accent `#FBBF24` (`AccentSoftBrush`)
-  - Background: `#F8FAFC` (`BgBrush`)
-  - Card: `#FFFFFF` (`CardBgBrush`)
-  - Border: `#CBD5E1` (`BorderBrush`)
-  - Text: `#111827` (`TextDarkBrush`), secondary text `#475569` (`TextMutedBrush`)
-  - Semantic: Success (`#16A34A`), Danger (`#DC2626`), Warning (`#D97706`)
+- **Two themes**: `Themes/Light.xaml` and `Themes/Dark.xaml` hold the same brush keys. `ThemeManager` swaps the first dictionary of `App.xaml`.
+  - Always use `{DynamicResource ...Brush}`. A `StaticResource` brush keeps the colour of the old theme.
+  - Add a new brush to both files and keep a text contrast of at least 4.5 to 1 in both.
+  - `PrimaryBrush` is a fill with white text on it. Text, links and focus lines use `PrimaryTextBrush`.
+  - `DangerBrush`, `SuccessBrush` and `WarningBrush` are text colours. Buttons use `DangerButtonBrush` and `SuccessButtonBrush`.
+  - The sidebar has its own `Sidebar...` brushes. The `Brand...` brushes are the same in both themes.
+  - Colour a state with `helpers:Tone.State`, not with a converter.
+  - Printed output (labels, slips, certificates) stays black on white.
+- **Brand**: logo, Urdu name and star pattern are drawings in `Themes/Brand.xaml`. `Assets/app.ico` shows the same logo.
 - **Visual direction**: Keep the interface suitable for administrative office use. Do not add gradients, neon/purple palettes, glass effects, or chatbot-style presentation.
 - **Visible branding**: Use `ProductBrand.Name` in code-generated artifacts and **Ilm-o-Kutub System** in XAML. Keep the institution name separate.
 - **Hints**: Important new buttons should have short practical `ToolTip` text. Shared button styles honor the global session-level **Show Helpful Hints** setting.

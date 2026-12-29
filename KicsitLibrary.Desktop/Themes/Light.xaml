@@ -1,0 +1,50 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Light theme. Dark.xaml has the same keys. Text keeps a contrast ratio of at least 4.5 to 1. -->
+    <SolidColorBrush x:Key="PrimaryBrush" Color="#0F766E"/>
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#0F766E"/>
+    <SolidColorBrush x:Key="PrimaryDarkBrush" Color="#0B5C55"/>
+    <SolidColorBrush x:Key="PrimarySoftBrush" Color="#E0F0EC"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#B86E00"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#9A5B00"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#F2C14E"/>
+    <SolidColorBrush x:Key="BgBrush" Color="#F4F6F3"/>
+    <SolidColorBrush x:Key="CardBgBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SubtleBgBrush" Color="#ECF0EC"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#C3CDC7"/>
+    <SolidColorBrush x:Key="DividerBrush" Color="#DEE5E0"/>
+    <SolidColorBrush x:Key="TextDarkBrush" Color="#14201C"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#4A5A54"/>
+    <SolidColorBrush x:Key="TextLightBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#166534"/>
+    <SolidColorBrush x:Key="SuccessFillBrush" Color="#16A34A"/>
+    <SolidColorBrush x:Key="SuccessSoftBrush" Color="#DDF3E4"/>
+    <SolidColorBrush x:Key="SuccessButtonBrush" Color="#166534"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#B3261E"/>
+    <SolidColorBrush x:Key="DangerFillBrush" Color="#DC2626"/>
+    <SolidColorBrush x:Key="DangerSoftBrush" Color="#FBE4E2"/>
+    <SolidColorBrush x:Key="DangerButtonBrush" Color="#B3261E"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="#8A4B00"/>
+    <SolidColorBrush x:Key="WarningFillBrush" Color="#D97706"/>
+    <SolidColorBrush x:Key="WarningSoftBrush" Color="#FBEFCF"/>
+    <SolidColorBrush x:Key="InfoBrush" Color="#0F766E"/>
+    <SolidColorBrush x:Key="SidebarBrush" Color="#0C3B37"/>
+    <SolidColorBrush x:Key="SidebarHoverBrush" Color="#14504A"/>
+    <SolidColorBrush x:Key="SidebarSelectedBrush" Color="#1B625A"/>
+    <SolidColorBrush x:Key="SidebarLineBrush" Color="#1D534D"/>
+    <SolidColorBrush x:Key="SidebarTextBrush" Color="#CBDFDA"/>
+    <SolidColorBrush x:Key="SidebarHeadingBrush" Color="#92B8B0"/>
+    <SolidColorBrush x:Key="SidebarStrongBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SidebarAccentBrush" Color="#F2C14E"/>
+    <SolidColorBrush x:Key="TooltipBrush" Color="#14201C"/>
+    <SolidColorBrush x:Key="ShadeBrush" Color="#000000"/>
+
+    <!-- The brand looks the same in both themes: loading screen, sign in and logo. -->
+    <SolidColorBrush x:Key="BrandBrush" Color="#0C3B37"/>
+    <SolidColorBrush x:Key="BrandRaisedBrush" Color="#14504A"/>
+    <SolidColorBrush x:Key="BrandLineBrush" Color="#1F5D56"/>
+    <SolidColorBrush x:Key="OnBrandBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="OnBrandMutedBrush" Color="#C4DAD5"/>
+    <SolidColorBrush x:Key="BrandGoldBrush" Color="#F2C14E"/>
+    <SolidColorBrush x:Key="BrandPageBrush" Color="#FBF7EC"/>
+</ResourceDictionary>

@@ -35,7 +35,7 @@
                             <Button Margin="0,0,8,12" VerticalAlignment="Bottom" Content="Import" Command="{Binding ImportCommand}" Style="{StaticResource PrimaryButton}" ToolTip="Save all rows that have no problem. Check the file first."/>
                             <CheckBox Margin="0,0,8,20" VerticalAlignment="Bottom" Content="Add missing categories" IsChecked="{Binding CreateMissingCategories}" ToolTip="Create book categories that do not exist yet." Visibility="{Binding IsBooks, Converter={local:BooleanToVisibilityConverter}}"/>
                         </WrapPanel>
-                        <TextBlock Text="{Binding UnknownColumnMessage}" Style="{StaticResource HelpTextStyle}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Visibility="{Binding UnknownColumnMessage, Converter={local:StringVisibilityConverter}}"/>
+                        <TextBlock Text="{Binding UnknownColumnMessage}" Style="{StaticResource HelpTextStyle}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Visibility="{Binding UnknownColumnMessage, Converter={local:StringVisibilityConverter}}"/>
                     </StackPanel>
                 </Border>
                 <UniformGrid Rows="1" Visibility="{Binding HasResult, Converter={local:BooleanToVisibilityConverter}}" Margin="0,0,-10,12">
