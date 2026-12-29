@@ -170,7 +170,7 @@ public static class StartupDatabasePathResolver
     private static bool ContainsTraversalSegment(string value)
     {
         var parts = value.Split(
-            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+            new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
             StringSplitOptions.RemoveEmptyEntries);
         return parts.Any(part => part == "..");
     }

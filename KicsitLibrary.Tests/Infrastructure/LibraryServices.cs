@@ -142,7 +142,7 @@ internal sealed class LibraryServices : IAsyncDisposable
         var body = Mail.Messages[^1].PlainTextBody;
         var start = body.IndexOf(label, StringComparison.Ordinal);
         Assert.True(start >= 0, $"'{label}' was not found in the email.");
-        return body[(start + label.Length)..].Trim().Split([' ', '\r', '\n'])[0];
+        return body[(start + label.Length)..].Trim().Split(' ', '\r', '\n')[0];
     }
 
     public async ValueTask DisposeAsync()

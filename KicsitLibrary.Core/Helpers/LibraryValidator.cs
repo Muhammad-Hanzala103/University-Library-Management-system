@@ -22,7 +22,7 @@ namespace KicsitLibrary.Core.Helpers
         }
 
         public static IReadOnlyList<string> SplitList(string? text) => (text ?? string.Empty)
-            .Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
