@@ -298,6 +298,11 @@ public static class PendingRestoreProcessor
         history.RolledBack = result.RolledBack;
         history.ChecksumSha256 = request.ChecksumSha256;
         history.MetadataJson = json;
+        if (result.Succeeded)
+        {
+            await CompleteBackupRecordAsync(context, request, result.FinishedAt, cancellationToken);
+        }
+
         context.ActivityLogs.Add(new ActivityLog
         {
             Action = result.Succeeded
@@ -312,6 +317,35 @@ public static class PendingRestoreProcessor
         });
         await context.SaveChangesAsync(cancellationToken);
         File.Delete(resultPath);
+    }
+
+    /// <summary>
+    /// A backup is taken while its own record is still in progress, so the restored database holds the unfinished
+    /// record. The file passed the checks of the restore, and the record says so again.
+    /// </summary>
+    private static async Task CompleteBackupRecordAsync(
+        KicsitLibraryDbContext context,
+        PendingRestoreMetadata request,
+        DateTime verifiedAt,
+        CancellationToken cancellationToken)
+    {
+        var fileName = Path.GetFileName(request.OriginalBackupFilePath);
+        var backup = await context.BackupHistories.FirstOrDefaultAsync(
+            item => item.BackupFileName == fileName && item.Status == "InProgress",
+            cancellationToken);
+        if (backup == null)
+        {
+            return;
+        }
+
+        backup.Status = "Completed";
+        backup.VerificationStatus = "Passed";
+        backup.VerifiedAt = verifiedAt;
+        backup.ChecksumSha256 = request.ChecksumSha256;
+        if (File.Exists(request.OriginalBackupFilePath))
+        {
+            backup.BackupSizeBytes = new FileInfo(request.OriginalBackupFilePath).Length;
+        }
     }
 
     private static async Task WriteResultAsync(

@@ -84,7 +84,7 @@ namespace KicsitLibrary.Desktop
             var culture = (CultureInfo)CultureInfo.CurrentCulture.Clone();
             culture.DateTimeFormat.ShortDatePattern = "dd-MMM-yyyy";
             CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = culture;
-            ComboBoxWheel.Register();
+            PageWheel.Register();
 
             AppHost = Host.CreateDefaultBuilder()
                 .ConfigureAppConfiguration((context, config) =>

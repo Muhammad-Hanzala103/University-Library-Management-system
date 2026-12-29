@@ -261,6 +261,25 @@ public class RestoreWorkflowTests
     }
 
     [Fact]
+    public async Task SuccessfulRestore_CompletesTheRecordOfItsBackup()
+    {
+        await using var environment = await RestoreTestEnvironment.CreateAsync();
+        var backup = await environment.CreateBackupAsync();
+        await environment.RestoreService.RestoreFromBackupAsync(environment.Request(backup.BackupFilePath));
+        var targetPath = environment.Database.DatabasePath;
+
+        var result = await PendingRestoreProcessor.ApplyPendingRestoreAsync(targetPath);
+        environment.Database.Context.ChangeTracker.Clear();
+        await PendingRestoreProcessor.ImportResultAsync(environment.Database.Context, targetPath);
+
+        Assert.True(result!.Succeeded, result.ErrorMessage);
+        var record = Assert.Single(environment.Database.Context.BackupHistories.ToList());
+        Assert.Equal("Completed", record.Status);
+        Assert.Equal("Passed", record.VerificationStatus);
+        Assert.Equal(new FileInfo(backup.BackupFilePath).Length, record.BackupSizeBytes);
+    }
+
+    [Fact]
     public async Task FailedRestore_UpdatesTheWaitingRecord()
     {
         await using var environment = await RestoreTestEnvironment.CreateAsync();
