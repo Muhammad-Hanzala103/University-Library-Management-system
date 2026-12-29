@@ -3,97 +3,113 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:KicsitLibrary.Desktop"
         xmlns:helpers="clr-namespace:KicsitLibrary.Desktop.Helpers"
-        Title="Create Account" Width="760" Height="720" MinWidth="600" MinHeight="480"
+        Title="Create Account" Width="800" Height="780" MinWidth="640" MinHeight="520"
         ResizeMode="CanResize" Style="{StaticResource AppWindowStyle}"
         helpers:DialogBehavior.CloseWithViewModel="True">
-    <Grid Margin="24">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <StackPanel Margin="0,0,0,16">
-            <TextBlock Text="Create Account" Style="{StaticResource TitleTextStyle}"/>
-            <TextBlock Text="An administrator checks every request. You can sign in after it is approved." Style="{StaticResource SubtitleTextStyle}" Margin="0,4,0,0"/>
-        </StackPanel>
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <Grid Background="{DynamicResource BrandBrush}">
+            <Rectangle Fill="{StaticResource BrandPattern}"/>
+            <DockPanel Margin="28,20">
+                <Image DockPanel.Dock="Left" Source="{StaticResource BrandLogo}" Width="48" Height="48" Margin="0,0,16,0"/>
+                <Path DockPanel.Dock="Right" Data="{StaticResource BrandUrduName}" Fill="{DynamicResource BrandGoldBrush}" Stretch="Uniform" Height="52" Margin="16,0,0,0"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Create your account" Foreground="{DynamicResource OnBrandBrush}" FontSize="{StaticResource FontPage}" FontWeight="SemiBold"/>
+                    <TextBlock Text="An administrator checks every request. You can sign in after it is approved." Foreground="{DynamicResource OnBrandMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Grid>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False" Padding="28,20,28,0">
             <StackPanel>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Full name">
-                        <TextBox Text="{Binding FullName, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="As on your ID card" MaxLength="100"/>
-                    </HeaderedContentControl>
-                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Username" Margin="0,0,0,12">
-                        <TextBox Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="4 or more letters or numbers" MaxLength="50"/>
-                    </HeaderedContentControl>
-                </Grid>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Email">
-                        <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="name@example.com" MaxLength="150"/>
-                    </HeaderedContentControl>
-                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Phone number" Margin="0,0,0,12">
-                        <TextBox Text="{Binding PhoneNumber, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="03001234567" MaxLength="20"/>
-                    </HeaderedContentControl>
-                </Grid>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Account type">
-                        <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}"/>
-                    </HeaderedContentControl>
-                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="{Binding MemberNumberLabel}" Margin="0,0,0,12" Visibility="{Binding NeedsMemberNumber, Converter={local:BooleanToVisibilityConverter}}">
-                        <TextBox Text="{Binding MemberNumber, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="{Binding MemberNumberHint}"/>
-                    </HeaderedContentControl>
-                </Grid>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Program" Visibility="{Binding IsStudent, Converter={local:BooleanToVisibilityConverter}}">
-                        <ComboBox helpers:Hint.Text="Select" ItemsSource="{Binding Programs}" SelectedItem="{Binding SelectedProgram}"/>
-                    </HeaderedContentControl>
-                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Department" Visibility="{Binding NeedsDepartment, Converter={local:BooleanToVisibilityConverter}}" Margin="0,0,0,12">
-                        <ComboBox helpers:Hint.Text="Select" ItemsSource="{Binding Departments}" SelectedItem="{Binding SelectedDepartment}"/>
-                    </HeaderedContentControl>
-                </Grid>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="{Binding CnicLabel}">
-                        <TextBox Text="{Binding Cnic, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="12345-1234567-1" MaxLength="15"/>
-                    </HeaderedContentControl>
-                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="Remarks" Margin="0,0,0,12">
-                        <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Anything the administrator should know" MaxLength="500"/>
-                    </HeaderedContentControl>
-                </Grid>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Password">
-                        <PasswordBox helpers:PasswordHelper.BoundPassword="{Binding Password, Mode=TwoWay}"/>
-                    </HeaderedContentControl>
-                    <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Confirm password" Margin="0,0,0,12">
-                        <PasswordBox helpers:PasswordHelper.BoundPassword="{Binding ConfirmPassword, Mode=TwoWay}"/>
-                    </HeaderedContentControl>
-                </Grid>
-                <TextBlock Text="Use at least 8 characters with a capital letter, a small letter and a number." Style="{StaticResource HelpTextStyle}" Margin="0,0,0,8"/>
+                <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="About you" Style="{StaticResource CardTitleStyle}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Full name">
+                                <TextBox Text="{Binding FullName, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="As on your ID card" MaxLength="100"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Email" Margin="0,0,0,12">
+                                <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="name@example.com" MaxLength="150"/>
+                            </HeaderedContentControl>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Phone number">
+                                <TextBox Text="{Binding PhoneNumber, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="03001234567" MaxLength="20"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Grid.Column="1" Style="{StaticResource FieldStyle}" Header="{Binding CnicLabel}" Margin="0,0,0,12">
+                                <TextBox Text="{Binding Cnic, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="12345-1234567-1" MaxLength="15"/>
+                            </HeaderedContentControl>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Your place in the library" Style="{StaticResource CardTitleStyle}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Account type">
+                                <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="{Binding MemberNumberLabel}" Margin="0,0,0,12" Visibility="{Binding NeedsMemberNumber, Converter={local:BooleanToVisibilityConverter}}">
+                                <TextBox Text="{Binding MemberNumber, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="{Binding MemberNumberHint}"/>
+                            </HeaderedContentControl>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Program" Visibility="{Binding IsStudent, Converter={local:BooleanToVisibilityConverter}}">
+                                <ComboBox helpers:Hint.Text="Select" ItemsSource="{Binding Programs}" SelectedItem="{Binding SelectedProgram}"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Department" Visibility="{Binding NeedsDepartment, Converter={local:BooleanToVisibilityConverter}}" Margin="0,0,0,12">
+                                <ComboBox helpers:Hint.Text="Select" ItemsSource="{Binding Departments}" SelectedItem="{Binding SelectedDepartment}"/>
+                            </HeaderedContentControl>
+                        </Grid>
+                        <HeaderedContentControl Style="{StaticResource FieldStyle}" Header="Remarks" Margin="0,0,0,4">
+                            <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Anything the administrator should know" MaxLength="500"/>
+                        </HeaderedContentControl>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="Sign in details" Style="{StaticResource CardTitleStyle}"/>
+                        <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Username" Margin="0,0,0,12">
+                            <TextBox Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="4 or more letters or numbers" MaxLength="50"/>
+                        </HeaderedContentControl>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <HeaderedContentControl Style="{StaticResource RequiredFieldStyle}" Header="Password">
+                                <PasswordBox helpers:PasswordHelper.BoundPassword="{Binding Password, Mode=TwoWay}"/>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Grid.Column="1" Style="{StaticResource RequiredFieldStyle}" Header="Confirm password" Margin="0,0,0,12">
+                                <PasswordBox helpers:PasswordHelper.BoundPassword="{Binding ConfirmPassword, Mode=TwoWay}"/>
+                            </HeaderedContentControl>
+                        </Grid>
+                        <TextBlock Text="Use at least 8 characters with a capital letter, a small letter and a number." Style="{StaticResource HelpTextStyle}" Margin="0"/>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
-        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+        <StackPanel Grid.Row="2" Margin="28,12,28,24">
             <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ValidationMessageStyle}" Margin="0,0,0,8"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Send Request" Command="{Binding SubmitCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" IsDefault="True"/>

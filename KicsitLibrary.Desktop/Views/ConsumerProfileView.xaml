@@ -18,9 +18,9 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Width="96" Height="112" Background="{StaticResource SubtleBgBrush}" CornerRadius="6" VerticalAlignment="Top" Margin="0,0,18,0">
+                <Border Width="96" Height="112" Background="{DynamicResource SubtleBgBrush}" CornerRadius="6" VerticalAlignment="Top" Margin="0,0,18,0">
                     <Grid>
-                        <TextBlock Text="&#xE77B;" Style="{StaticResource IconTextStyle}" FontSize="34" Foreground="{StaticResource TextMutedBrush}"/>
+                        <TextBlock Text="&#xE77B;" Style="{StaticResource IconTextStyle}" FontSize="34" Foreground="{DynamicResource TextMutedBrush}"/>
                         <Image Source="{Binding PhotoPath, Converter={local:ImagePathConverter}}" Stretch="UniformToFill"/>
                     </Grid>
                 </Border>

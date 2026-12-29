@@ -86,7 +86,7 @@
                                 <ItemsControl ItemsSource="{Binding CheckResult.BlockingItems}" Margin="0,0,0,10">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{StaticResource DangerSoftBrush}" CornerRadius="6" Padding="10,8" Margin="0,0,0,6">
+                                            <Border Background="{DynamicResource DangerSoftBrush}" CornerRadius="6" Padding="10,8" Margin="0,0,0,6">
                                                 <TextBlock Style="{StaticResource BaseTextBlockStyle}" TextWrapping="Wrap"><Run Text="{Binding BookTitle, Mode=OneWay}" FontWeight="SemiBold"/><LineBreak/><Run Text="{Binding Reason, Mode=OneWay}"/></TextBlock>
                                             </Border>
                                         </DataTemplate>

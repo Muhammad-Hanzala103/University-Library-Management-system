@@ -30,7 +30,7 @@
                 <ControlTemplate TargetType="HeaderedContentControl">
                     <StackPanel>
                         <TextBlock Style="{StaticResource LabelTextStyle}">
-                            <Run Text="{Binding Header, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}"/><Run Text=" *" Foreground="{StaticResource DangerBrush}"/>
+                            <Run Text="{Binding Header, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}"/><Run Text=" *" Foreground="{DynamicResource DangerBrush}"/>
                         </TextBlock>
                         <ContentPresenter/>
                     </StackPanel>
@@ -102,13 +102,13 @@
         <StackPanel>
             <ProgressBar IsIndeterminate="{Binding IsBusy}" Height="3" Margin="0,0,0,4"
                          Visibility="{Binding IsBusy, Converter={local:BooleanToVisibilityConverter}}"/>
-            <Border Background="{StaticResource DangerSoftBrush}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10"
+            <Border Background="{DynamicResource DangerSoftBrush}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10"
                     Visibility="{Binding ErrorMessage, Converter={local:StringVisibilityConverter}}">
-                <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource DangerBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
             </Border>
-            <Border Background="{StaticResource SuccessSoftBrush}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10"
+            <Border Background="{DynamicResource SuccessSoftBrush}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10"
                     Visibility="{Binding StatusMessage, Converter={local:StringVisibilityConverter}}">
-                <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource SuccessBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
             </Border>
         </StackPanel>
     </DataTemplate>
@@ -123,6 +123,35 @@
     <Style x:Key="StateTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BaseTextBlockStyle}">
         <Setter Property="FontSize" Value="{StaticResource FontLabel}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{Binding Text, RelativeSource={RelativeSource Self}, Converter={local:ToneConverter}}"/>
+        <Setter Property="helpers:Tone.State" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+
+    <!-- Sun and moon: switches the theme of the whole application. Drawn, because not every icon font has both. -->
+    <Style x:Key="ThemeToggleButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+        <Setter Property="Width" Value="38"/>
+        <Setter Property="Height" Value="38"/>
+        <Setter Property="Command" Value="{Binding Source={x:Static helpers:ThemeManager.Current}, Path=ToggleCommand}"/>
+        <Setter Property="ToolTip" Value="{Binding Source={x:Static helpers:ThemeManager.Current}, Path=Hint}"/>
+        <Setter Property="AutomationProperties.Name" Value="{Binding Source={x:Static helpers:ThemeManager.Current}, Path=Hint}"/>
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <Path Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                        <Path.Style>
+                            <Style TargetType="Path">
+                                <Setter Property="Data" Value="M 20,14.5 A 8.5,8.5 0 1 1 9.5,4 A 7,7 0 0 0 20,14.5 Z"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Source={x:Static helpers:ThemeManager.Current}, Path=IsDark}" Value="True">
+                                        <Setter Property="Data" Value="M 16,12 A 4,4 0 1 1 8,12 A 4,4 0 1 1 16,12 M 12,2 L 12,4.5 M 12,19.5 L 12,22 M 2,12 L 4.5,12 M 19.5,12 L 22,12 M 4.9,4.9 L 6.7,6.7 M 17.3,17.3 L 19.1,19.1 M 4.9,19.1 L 6.7,17.3 M 17.3,6.7 L 19.1,4.9"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Path.Style>
+                    </Path>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Content" Value="Theme"/>
     </Style>
 </ResourceDictionary>

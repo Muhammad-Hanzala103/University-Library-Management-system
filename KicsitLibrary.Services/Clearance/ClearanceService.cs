@@ -1,3 +1,4 @@
+using KicsitLibrary.Core.Helpers;
 using System.Globalization;
 using KicsitLibrary.Core;
 using KicsitLibrary.Core.Entities;
@@ -142,7 +143,7 @@ public sealed class ClearanceService : IClearanceService
             var report = BuildCertificateReport(certificate);
             var directory = string.IsNullOrWhiteSpace(outputDirectory)
                 ? Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    UserFiles.Root,
                     ProductBrand.CertificateFolderName)
                 : outputDirectory;
             var export = await _pdfExporter.ExportAsync(

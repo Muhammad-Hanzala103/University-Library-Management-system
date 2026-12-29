@@ -5,9 +5,11 @@
 * **New**: Loan renewal, import from Excel or CSV, barcode labels, account requests with approval, two factor sign in, password reset by email, visitor feedback, stock verification rules for loaned copies.
 * **New from the librarian meeting**: Racks and shelves with bulk creation, editing of copies, frozen and left students, semester promotion, merging of authors, main categories, literature types, unique titles report, warnings for duplicate titles and members while typing, notice ten days before the next inspection.
 * **Changed rules**: Faculty and staff borrow for 30 days, the due date can be chosen, visiting faculty is registered by CNIC, new material needs its ISBN or ISSN, purchased material needs its store, new accession numbers are plain numbers, a ready reservation waits 7 days in new installations.
-* **Corrected**: The mouse wheel no longer changes a drop down list while a form is scrolled. Searches ignore upper and lower case. New arrivals are really counted. Restore is really applied at startup, reservations and fines are processed in the background, emails are shown as sent only when the mail server accepted them, members who returned their material get no reminders.
+* **New look**: Light and dark theme for the whole application, new logo and program icon, new loading, sign in and sign up screens, new sidebar colours.
+* **Security**: The first password of a built in account works only once, and unused built in accounts are closed.
+* **Corrected**: Backups, reports and certificates failed when Windows Security protected the Documents folder. The mouse wheel no longer changes a drop down list while a form is scrolled. Searches ignore upper and lower case. New arrivals are really counted. Restore is really applied at startup, reservations and fines are processed in the background, emails are shown as sent only when the mail server accepted them, members who returned their material get no reminders.
 * **Changed**: New design, SMTP password encrypted, Urdu in PDF reports, automatic upgrade of older databases, much faster lists in large libraries.
-* **Before release**: Check on a real Windows computer. See `KNOWN ISSUES.md`.
+* **Before release**: See `KNOWN ISSUES.md`.
 
 ---
 

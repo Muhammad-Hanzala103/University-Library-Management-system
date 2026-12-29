@@ -7,7 +7,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
-using KicsitLibrary.Data;
 using KicsitLibrary.Desktop.Helpers;
 using KicsitLibrary.Desktop.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -47,7 +46,6 @@ namespace KicsitLibrary.Desktop.ViewModels
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ICatalogDialogService _catalogDialogService;
         private readonly ISessionService _sessionService;
-        private readonly IPasswordHasher _passwordHasher;
         private IServiceScope? _currentScope;
 
         /// <summary>Raised after sign out. The application then closes this session's window.</summary>
@@ -71,8 +69,7 @@ namespace KicsitLibrary.Desktop.ViewModels
             IHintService hintService,
             IServiceScopeFactory scopeFactory,
             ICatalogDialogService catalogDialogService,
-            ISessionService sessionService,
-            IPasswordHasher passwordHasher)
+            ISessionService sessionService)
         {
             _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
             _authService = authService ?? throw new ArgumentNullException(nameof(authService));
@@ -80,8 +77,6 @@ namespace KicsitLibrary.Desktop.ViewModels
             _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
             _catalogDialogService = catalogDialogService ?? throw new ArgumentNullException(nameof(catalogDialogService));
             _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
-
-            _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
 
             _navigationService.NavigationChanged += OnNavigationChanged;
             _navigationService.NavigationDenied += OnNavigationDenied;
@@ -142,10 +137,6 @@ namespace KicsitLibrary.Desktop.ViewModels
             _navigationService.SetAllowedViews(
                 allowed.Where(entry => entry.ViewModelType != null).Select(entry => entry.Name));
             _navigationService.NavigateTo(isMember ? ViewNames.MyAccount : ViewNames.Dashboard);
-            if (DbSeeder.HasInitialPassword(user, _passwordHasher))
-            {
-                NoticeMessage = "This account still has its initial password. Select your name at the bottom left to change it.";
-            }
         }
 
         private void EndSession()

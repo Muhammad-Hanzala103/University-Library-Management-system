@@ -5,7 +5,7 @@ The state of the current version. Finished work is described in `README.md`.
 ---
 
 ## 1. Not Verified Yet
-- The application was tested under Wine and on Linux, not on a real Windows computer. Fonts, icons, printing, DPAPI encryption and the registration of the password reset link still need a check on Windows.
+- The main workflows were operated on one Windows 11 computer. Other Windows versions, a real printer and the password reset link from a real email still need a check.
 - Printed barcode labels were read by software from a 300 dpi image. Print one sheet at 100 percent and scan it before using sticker paper.
 - Email was tested with a local test server. Microsoft and Google sign in, SMS and WhatsApp were never tested with the real services.
 
@@ -19,11 +19,12 @@ The state of the current version. Finished work is described in `README.md`.
 ## 3. Missing Features
 - Fines count every day, including holidays.
 - Library cards are shown on screen but have no print layout.
-- There is no online catalog for students and no dark theme.
+- There is no online catalog for students.
 - Attachments of older audit and visit records can only be viewed. New files belong in **Documents**.
 
 ## 4. Things to Know
-- **Accounts:** the built in accounts start with known passwords. The application reminds their owners but does not force a change.
+- **Accounts:** the first password of a built in account must be changed at the first sign in. When the super administrator has done this, built in accounts that nobody used are closed. **Reactivate** in User Management opens one with a new temporary password.
+- **Files:** backups, reports, certificates and documents go to the Documents folder. When Windows Security forbids this (Controlled folder access), they go to `Library Files` beside the program.
 - **Secrets:** SMTP and service passwords are encrypted for one computer with DPAPI. After a move they must be entered again. The database itself is not encrypted, so protect the computer and the backups.
 - **Urdu in PDF:** Urdu is drawn with a font of the computer. It prints correctly but cannot be searched or copied. CSV and Excel keep it as text.
 - **ISBN lookup:** Google Books has a daily limit for everyone without a key, and Open Library contains wrong entries. Check the details before saving.

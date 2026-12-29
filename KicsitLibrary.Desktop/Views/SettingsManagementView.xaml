@@ -47,10 +47,10 @@
                                                     <TextBlock Text="{Binding State}" TextWrapping="Wrap">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock" BasedOn="{StaticResource BaseTextBlockStyle}">
-                                                                <Setter Property="Foreground" Value="{StaticResource WarningBrush}"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding IsReady}" Value="True">
-                                                                        <Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
@@ -106,7 +106,7 @@
                                             <StackPanel Margin="0,0,20,0">
                                                 <TextBlock Text="{Binding Name}" Style="{StaticResource BaseTextBlockStyle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                                 <TextBlock Text="{Binding Description}" Style="{StaticResource HelpTextStyle}" Margin="0,2,0,0"/>
-                                                <TextBlock Text="Needs a restart" Style="{StaticResource HelpTextStyle}" Foreground="{StaticResource WarningBrush}" Margin="0,2,0,0"
+                                                <TextBlock Text="Needs a restart" Style="{StaticResource HelpTextStyle}" Foreground="{DynamicResource WarningBrush}" Margin="0,2,0,0"
                                                            Visibility="{Binding RequiresRestart, Converter={local:BooleanToVisibilityConverter}}"/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="1">

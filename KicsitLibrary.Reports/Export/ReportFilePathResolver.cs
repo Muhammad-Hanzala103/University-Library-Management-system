@@ -1,3 +1,4 @@
+using KicsitLibrary.Core.Helpers;
 using System;
 using System.IO;
 using KicsitLibrary.Core;
@@ -14,10 +15,10 @@ namespace KicsitLibrary.Reports.Export
         {
             var directory = string.IsNullOrWhiteSpace(request.OutputDirectory)
                 ? Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    UserFiles.Root,
                     ProductBrand.ReportFolderName)
                 : request.OutputDirectory;
-            Directory.CreateDirectory(directory);
+            UserFiles.EnsureFolder(directory);
 
             var requestedName = string.IsNullOrWhiteSpace(request.FileName)
                 ? $"{report.ReportTitle}_{DateTime.Now:yyyyMMdd_HHmmss}"

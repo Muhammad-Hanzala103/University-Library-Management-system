@@ -62,6 +62,10 @@ namespace KicsitLibrary.Desktop.ViewModels
         {
             Roles = new ObservableCollection<string>(await _accountService.GetAssignableRolesAsync());
             await RefreshAsync();
+            if (PendingCount == 0)
+            {
+                SelectedStatus = AllAccounts;
+            }
         }
 
         partial void OnSelectedStatusChanged(string value) => _ = RefreshAsync();
@@ -170,7 +174,7 @@ namespace KicsitLibrary.Desktop.ViewModels
 
         [RelayCommand(CanExecute = nameof(IsDeactivatedSelected))]
         private Task ReactivateAsync() =>
-            RunAsync(() => _accountService.ReactivateAsync(SelectedAccount!.UserId));
+            RunAsync(() => ShowPasswordAsync(_accountService.ReactivateAsync(SelectedAccount!.UserId)));
 
         [RelayCommand(CanExecute = nameof(IsApprovedSelected))]
         private async Task ResetPasswordAsync()
@@ -185,16 +189,19 @@ namespace KicsitLibrary.Desktop.ViewModels
                 return;
             }
 
-            await RunAsync(async () =>
-            {
-                var result = await _accountService.IssueTemporaryPasswordAsync(account.UserId);
-                if (result is { Succeeded: true, TemporaryPassword: not null })
-                {
-                    _promptService.ShowSecret("Temporary password", result.Message, result.TemporaryPassword);
-                }
+            await RunAsync(() => ShowPasswordAsync(_accountService.IssueTemporaryPasswordAsync(account.UserId)));
+        }
 
-                return result;
-            });
+        /// <summary>Shows a new temporary password once. It cannot be read again later.</summary>
+        private async Task<AccountOperationResult> ShowPasswordAsync(Task<AccountOperationResult> operation)
+        {
+            var result = await operation;
+            if (result is { Succeeded: true, TemporaryPassword: not null })
+            {
+                _promptService.ShowSecret("Temporary password", result.Message, result.TemporaryPassword);
+            }
+
+            return result;
         }
 
         [RelayCommand(CanExecute = nameof(HasTwoFactor))]

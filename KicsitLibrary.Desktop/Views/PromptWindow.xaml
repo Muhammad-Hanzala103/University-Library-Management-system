@@ -25,7 +25,7 @@
                     <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsDangerous}" Value="True">
-                                <Setter Property="Background" Value="{StaticResource DangerBrush}"/>
+                                <Setter Property="Background" Value="{DynamicResource DangerButtonBrush}"/>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>

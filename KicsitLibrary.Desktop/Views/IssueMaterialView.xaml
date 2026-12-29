@@ -29,7 +29,7 @@
                                 <TextBox x:Name="MemberSearchBox" Text="{Binding MemberSearch, UpdateSourceTrigger=PropertyChanged}" helpers:Hint.Text="Type a name or number"/>
                                 <Popup IsOpen="{Binding ShowSuggestions, Mode=TwoWay}" StaysOpen="False" PlacementTarget="{Binding ElementName=MemberSearchBox}"
                                        Placement="Bottom" AllowsTransparency="True" Width="{Binding ActualWidth, ElementName=MemberSearchBox}">
-                                    <Border Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="4" Margin="0,4,0,0">
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="4" Margin="0,4,0,0">
                                         <ListBox ItemsSource="{Binding Suggestions}" SelectedItem="{Binding SelectedSuggestion}" MaxHeight="280"
                                                  TextOptions.TextFormattingMode="Display" FontFamily="{StaticResource UiFont}">
                                             <ListBox.ItemTemplate>
@@ -92,9 +92,9 @@
                                         <TextBlock Text="{Binding Member.Detail}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap"/>
                                         <TextBlock Text="{Binding Member.Department}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap"/>
                                     </StackPanel>
-                                    <Border Grid.Column="1" Width="58" Height="66" Background="{StaticResource SubtleBgBrush}" CornerRadius="4" VerticalAlignment="Top">
+                                    <Border Grid.Column="1" Width="58" Height="66" Background="{DynamicResource SubtleBgBrush}" CornerRadius="4" VerticalAlignment="Top">
                                         <Grid>
-                                            <TextBlock Text="&#xE77B;" Style="{StaticResource IconTextStyle}" FontSize="22" Foreground="{StaticResource TextMutedBrush}"/>
+                                            <TextBlock Text="&#xE77B;" Style="{StaticResource IconTextStyle}" FontSize="22" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <Image Source="{Binding Member.PhotoPath, Converter={local:ImagePathConverter}}" Stretch="UniformToFill"/>
                                         </Grid>
                                     </Border>

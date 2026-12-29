@@ -389,7 +389,11 @@ namespace KicsitLibrary.Services.Authentication
                 "Account Reactivated",
                 $"Account {user.Username} was reactivated.",
                 authenticationService.CurrentUser!.Id);
-            return AccountOperationResult.Success($"{user.FullName} can sign in again.");
+
+            // An account never comes back with the password that is written in the source code.
+            return DbSeeder.HasInitialPassword(user, passwordHasher)
+                ? await IssueTemporaryPasswordAsync(userId)
+                : AccountOperationResult.Success($"{user.FullName} can sign in again.");
         }
 
         public async Task<AccountOperationResult> IssueTemporaryPasswordAsync(int userId)

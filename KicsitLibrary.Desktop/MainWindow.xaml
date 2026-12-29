@@ -12,7 +12,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- Sidebar -->
-        <Grid Background="{StaticResource DarkSurfaceBrush}" ClipToBounds="True">
+        <Grid Background="{DynamicResource SidebarBrush}" ClipToBounds="True">
             <Grid.Style>
                 <Style TargetType="Grid">
                     <Setter Property="helpers:Motion.AnimatedWidth" Value="248"/>
@@ -30,23 +30,24 @@
             </Grid.RowDefinitions>
 
             <DockPanel>
-                <Button DockPanel.Dock="Left" Command="{Binding ToggleSidebarCommand}" Style="{StaticResource IconButton}" Width="40" Height="40" Margin="12,0,6,0"
-                        ToolTip="Show or hide the menu text" AutomationProperties.Name="Show or hide the menu text">
-                    <TextBlock Text="&#xE700;" Style="{StaticResource IconTextStyle}" FontSize="18" Foreground="{StaticResource TextLightBrush}"/>
-                </Button>
+                <Image DockPanel.Dock="Left" Source="{StaticResource BrandLogo}" Width="36" Height="36" Margin="14,0,12,0"/>
                 <StackPanel VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={local:BooleanToVisibilityConverter}}">
-                    <TextBlock Text="{Binding Preferences.ApplicationName}" Foreground="{StaticResource TextLightBrush}" FontSize="{StaticResource FontLargeBody}"
+                    <TextBlock Text="{Binding Preferences.ApplicationName}" Foreground="{DynamicResource SidebarStrongBrush}" FontSize="{StaticResource FontLargeBody}"
                                FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="{Binding Preferences.LibraryName}" Foreground="{StaticResource TextOnDarkBrush}" FontSize="{StaticResource FontCaption}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Preferences.LibraryName}" Foreground="{DynamicResource SidebarHeadingBrush}" FontSize="{StaticResource FontCaption}" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </DockPanel>
 
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <ScrollViewer.Resources>
+                    <!-- The scroll bar takes this brush. The one of the page is too bright for the sidebar. -->
+                    <SolidColorBrush x:Key="BorderBrush" Color="#2B645D"/>
+                </ScrollViewer.Resources>
                 <ItemsControl ItemsSource="{Binding NavigationGroups}" Focusable="False" Margin="0,0,0,12">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <StackPanel>
-                                <Button Command="{Binding ToggleCommand}" Style="{StaticResource SidebarButton}" MinHeight="30" Margin="8,10,8,0" ToolTip="Open or close this group"
+                                <Button Command="{Binding ToggleCommand}" Style="{StaticResource SidebarButton}" Foreground="{DynamicResource SidebarHeadingBrush}" MinHeight="30" Margin="8,10,8,0" ToolTip="Open or close this group"
                                         Visibility="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}, Converter={local:BooleanToVisibilityConverter}}">
                                     <DockPanel Margin="10,0">
                                         <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource FontCaption}" VerticalAlignment="Center">
@@ -70,7 +71,17 @@
                                             <Button Style="{StaticResource SidebarButton}" Tag="{Binding SelectionState}" ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}"
                                                     Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource IconTextStyle}" Width="46" TextAlignment="Center"/>
+                                                    <TextBlock Text="{Binding Glyph}" Width="46" TextAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource IconTextStyle}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource SidebarAccentBrush}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
                                                     <TextBlock Text="{Binding Name}" VerticalAlignment="Center"
                                                                Visibility="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}, Converter={local:BooleanToVisibilityConverter}}"/>
                                                 </StackPanel>
@@ -84,12 +95,12 @@
                 </ItemsControl>
             </ScrollViewer>
 
-            <Border Grid.Row="2" BorderBrush="{StaticResource DarkSurfaceHoverBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+            <Border Grid.Row="2" BorderBrush="{DynamicResource SidebarLineBrush}" BorderThickness="0,1,0,0" Padding="0,8">
                 <StackPanel>
                     <Button Command="{Binding OpenAccountSecurityCommand}" Style="{StaticResource SidebarButton}" MinHeight="46" ToolTip="Password and two factor authentication">
                         <StackPanel Orientation="Horizontal">
-                            <Border Width="30" Height="30" CornerRadius="15" Background="{StaticResource PrimaryBrush}" Margin="8,0">
-                                <TextBlock Text="{Binding CurrentUserInitial}" Foreground="{StaticResource TextLightBrush}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Border Width="30" Height="30" CornerRadius="15" Background="{DynamicResource PrimaryBrush}" Margin="8,0">
+                                <TextBlock Text="{Binding CurrentUserInitial}" Foreground="{DynamicResource TextLightBrush}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                             <StackPanel VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={local:BooleanToVisibilityConverter}}">
                                 <TextBlock Text="{Binding CurrentUserName}" FontWeight="SemiBold" MaxWidth="165" TextTrimming="CharacterEllipsis"/>
@@ -114,7 +125,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <Border Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="24,0">
+            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="14,0,24,0">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="Financial year" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -125,15 +136,20 @@
                         <ComboBox ItemsSource="{Binding FinancialYear.Years}" SelectedItem="{Binding FinancialYear.Year}" IsEnabled="{Binding FinancialYear.IsCustom}" Width="118"
                                   AutomationProperties.Name="Financial year"/>
                         <CheckBox Content="Hints" IsChecked="{Binding ShowHelpfulHints}" VerticalAlignment="Center" Margin="20,0,0,0" ToolTip="Show Helpful Hints when the mouse rests on a button"/>
+                        <Button Style="{StaticResource ThemeToggleButton}" Margin="12,0,0,0"/>
                     </StackPanel>
+                    <Button DockPanel.Dock="Left" Command="{Binding ToggleSidebarCommand}" Style="{StaticResource IconButton}" Width="38" Height="38" Margin="0,0,10,0"
+                            ToolTip="Show or hide the menu text" AutomationProperties.Name="Show or hide the menu text">
+                        <TextBlock Text="&#xE700;" Style="{StaticResource IconTextStyle}" FontSize="18"/>
+                    </Button>
                     <TextBlock Text="{Binding Title}" Style="{StaticResource TitleTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
             </Border>
-            <Border Grid.Row="1" Background="{StaticResource WarningSoftBrush}" Padding="24,8"
+            <Border Grid.Row="1" Background="{DynamicResource WarningSoftBrush}" Padding="24,8"
                     Visibility="{Binding NoticeMessage, Converter={local:StringVisibilityConverter}}">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="Dismiss" Command="{Binding DismissNoticeCommand}" Style="{StaticResource LinkButton}"/>
-                    <TextBlock Text="{Binding NoticeMessage}" Foreground="{StaticResource WarningBrush}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding NoticeMessage}" Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 </DockPanel>
             </Border>
             <ContentControl Grid.Row="2" Content="{Binding CurrentView}" Style="{StaticResource PageTransitionStyle}"/>

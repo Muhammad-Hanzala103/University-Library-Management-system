@@ -85,14 +85,14 @@ namespace KicsitLibrary.Desktop.Helpers
                 IsHitTestVisible = false,
                 Child = new Border
                 {
-                    Background = (Brush)Application.Current.Resources["DarkSurfaceBrush"],
+                    Background = (Brush)Application.Current.FindResource("TooltipBrush"),
                     CornerRadius = new CornerRadius(4),
                     Padding = new Thickness(10, 6, 10, 6),
                     Child = new TextBlock
                     {
                         Text = "Copied",
                         FontSize = 13,
-                        Foreground = (Brush)Application.Current.Resources["TextLightBrush"]
+                        Foreground = (Brush)Application.Current.FindResource("TextLightBrush")
                     }
                 }
             };

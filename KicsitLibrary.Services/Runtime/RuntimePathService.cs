@@ -1,3 +1,4 @@
+using KicsitLibrary.Core.Helpers;
 using KicsitLibrary.Core;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Data;
@@ -32,7 +33,7 @@ public sealed class RuntimePathService(KicsitLibraryDbContext context) : IRuntim
         if (!ShouldUseReleaseRoot(settings))
         {
             return Path.GetFullPath(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                UserFiles.Root,
                 ProductBrand.Name,
                 "Documents"));
         }
@@ -46,7 +47,7 @@ public sealed class RuntimePathService(KicsitLibraryDbContext context) : IRuntim
         if (!ShouldUseReleaseRoot(settings))
         {
             return Path.GetFullPath(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                UserFiles.Root,
                 ProductBrand.BackupFolderName));
         }
 
@@ -67,7 +68,7 @@ public sealed class RuntimePathService(KicsitLibraryDbContext context) : IRuntim
         if (!ShouldUseReleaseRoot(settings))
         {
             return Path.GetFullPath(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                UserFiles.Root,
                 ProductBrand.ReportFolderName));
         }
 
@@ -80,7 +81,7 @@ public sealed class RuntimePathService(KicsitLibraryDbContext context) : IRuntim
         if (!ShouldUseReleaseRoot(settings))
         {
             return Path.GetFullPath(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                UserFiles.Root,
                 ProductBrand.CertificateFolderName));
         }
 

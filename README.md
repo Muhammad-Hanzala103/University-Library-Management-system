@@ -80,7 +80,7 @@ The database is one local SQLite file, `KicsitLibrary.db`, beside the program. I
 * **Account requests**: Every request waits for an administrator, who also assigns the role.
 * **Roles**: Super Admin, Admin, Librarian, Assistant, Auditor, Viewer and member accounts see only the pages they may use, and the services check the permission again.
 * **Secrets**: SMTP and service passwords are encrypted with Windows DPAPI and are masked in the application, exports and logs.
-* **Built in accounts**: Created at the first start. Their passwords must be changed before real use.
+* **Built in accounts**: Created at the first start. Each asks for a new password at the first sign in, and unused ones are closed automatically.
 
 ## 11. Backup and Restore
 * **Online Backups**: Uses the SQLite native backup API, capturing active transaction snapshots safely.
@@ -93,12 +93,12 @@ Generates 17 distinct administrative reports:
 * Files default to timestamped, non-overwriting locations under the user's `Documents` folder.
 
 ## 13. Splash Screen and UI Polish
-* Centered borderless launch screen sized 720x420.
-* Styled using a dark palette, accenting lines, and horizontal progress bar.
-* Displays explicit status updates during runtime data root resolved checks, restore processing, and database seeding.
+* Light and dark theme for the whole application. The sun or moon button on the sign in screen and in the top bar switches it. The choice is kept for the Windows user; without a choice the Windows setting decides.
+* Loading, sign in and sign up screens with the logo, the Urdu name and a book shelf.
+* The loading screen shows what the application is doing: runtime paths, a pending restore and the database.
 
 ## 14. Testing Summary
-* **Automated tests**: 467, each with its own temporary database.
+* **Automated tests**: 474, each with its own temporary database.
 * **Linux**: 447 pass. Eight depend on file locks and path rules of Windows.
 * **Wine**: 454 pass. One needs PowerShell and passes on Linux with PowerShell 7.
 * **Real Windows**: Not run yet for this version.
