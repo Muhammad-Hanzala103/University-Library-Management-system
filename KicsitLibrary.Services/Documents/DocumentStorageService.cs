@@ -1,3 +1,4 @@
+using KicsitLibrary.Core.Helpers;
 using System.Security.Cryptography;
 using KicsitLibrary.Core;
 using KicsitLibrary.Core.Interfaces;
@@ -54,7 +55,7 @@ public sealed class DocumentStorageService(
     {
         var root = string.IsNullOrWhiteSpace(settings.StorageRoot)
             ? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                UserFiles.Root,
                 ProductBrand.Name,
                 "Documents")
             : settings.StorageRoot.Trim();
@@ -73,7 +74,7 @@ public sealed class DocumentStorageService(
         var typeFolder = SanitizePathPart(documentType);
         var monthFolder = DateTime.UtcNow.ToString("yyyy-MM");
         var folder = Path.Combine(root, typeFolder, monthFolder);
-        Directory.CreateDirectory(folder);
+        UserFiles.EnsureFolder(folder);
         EnsureNoReparsePoint(folder, root);
 
         var extension = Path.GetExtension(originalFileName).ToLowerInvariant();

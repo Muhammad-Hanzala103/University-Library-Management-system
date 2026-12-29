@@ -62,6 +62,10 @@ namespace KicsitLibrary.Desktop.ViewModels
         {
             Roles = new ObservableCollection<string>(await _accountService.GetAssignableRolesAsync());
             await RefreshAsync();
+            if (PendingCount == 0)
+            {
+                SelectedStatus = AllAccounts;
+            }
         }
 
         partial void OnSelectedStatusChanged(string value) => _ = RefreshAsync();

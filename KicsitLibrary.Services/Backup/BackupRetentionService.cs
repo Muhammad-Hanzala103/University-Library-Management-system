@@ -1,3 +1,4 @@
+using KicsitLibrary.Core.Helpers;
 using System.Text.Json;
 using KicsitLibrary.Core;
 using KicsitLibrary.Core.Entities;
@@ -574,8 +575,7 @@ public sealed class BackupRetentionService(
         return Path.GetFullPath(
             string.IsNullOrWhiteSpace(configured)
                 ? Path.Combine(
-                    Environment.GetFolderPath(
-                        Environment.SpecialFolder.MyDocuments),
+                    UserFiles.Root,
                     ProductBrand.BackupFolderName)
                 : configured);
     }

@@ -1,3 +1,4 @@
+using KicsitLibrary.Core.Helpers;
 using System.Text.Json;
 using KicsitLibrary.Core;
 using KicsitLibrary.Core.Entities;
@@ -383,7 +384,7 @@ public sealed class RestoreService(
         var settings = await backupService.GetBackupSettingsAsync(cancellationToken);
         var root = string.IsNullOrWhiteSpace(settings.DefaultFolder)
             ? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                UserFiles.Root,
                 ProductBrand.BackupFolderName)
             : settings.DefaultFolder;
         var safetyFolder = Path.Combine(root, "Restore Safety");

@@ -98,7 +98,7 @@ Generates 17 distinct administrative reports:
 * Displays explicit status updates during runtime data root resolved checks, restore processing, and database seeding.
 
 ## 14. Testing Summary
-* **Automated tests**: 468, each with its own temporary database.
+* **Automated tests**: 470, each with its own temporary database.
 * **Linux**: 447 pass. Eight depend on file locks and path rules of Windows.
 * **Wine**: 454 pass. One needs PowerShell and passes on Linux with PowerShell 7.
 * **Real Windows**: Not run yet for this version.

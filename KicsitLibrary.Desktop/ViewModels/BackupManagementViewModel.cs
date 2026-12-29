@@ -1,3 +1,4 @@
+using KicsitLibrary.Core.Helpers;
 using System.Collections.ObjectModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -114,7 +115,7 @@ public partial class BackupManagementViewModel(
             var settings = await backupService.GetBackupSettingsAsync();
             DestinationFolder = string.IsNullOrWhiteSpace(settings.DefaultFolder)
                 ? Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    UserFiles.Root,
                     ProductBrand.BackupFolderName)
                 : settings.DefaultFolder;
             VerifyAfterCreation = settings.VerifyAfterCreation;

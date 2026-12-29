@@ -1,3 +1,4 @@
+using KicsitLibrary.Core.Helpers;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -58,7 +59,7 @@ public sealed class BackupService(
             var user = authenticationService.CurrentUser!;
             var settings = await GetBackupSettingsAsync(cancellationToken);
             var destinationFolder = ResolveDestinationFolder(request.DestinationFolder, settings.DefaultFolder);
-            Directory.CreateDirectory(destinationFolder);
+            UserFiles.EnsureFolder(destinationFolder);
 
             var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
             var safeUserName = SanitizeFilePart(user.FullName);
@@ -747,7 +748,7 @@ public sealed class BackupService(
             : !string.IsNullOrWhiteSpace(configuredFolder)
                 ? configuredFolder.Trim()
                 : Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    UserFiles.Root,
                     ProductBrand.BackupFolderName);
         return Path.GetFullPath(folder);
     }
