@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Ilm o Kutub System — Release Security Scan Script (Redacted & Hardened)
+    Ilm o Kutub System - Release Security Scan Script (Redacted & Hardened)
 .DESCRIPTION
     Scans the repository for sensitive patterns, default passwords,
     private paths, and risky content before a GitHub push or release.
@@ -62,7 +62,7 @@ function Get-RedactedLine($line, $patterns) {
 
 Write-Host ""
 Write-Host "=============================================" -ForegroundColor Cyan
-Write-Host "  Ilm o Kutub System — Security Scan" -ForegroundColor Cyan
+Write-Host "  Ilm o Kutub System - Security Scan" -ForegroundColor Cyan
 Write-Host "=============================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -74,7 +74,7 @@ $allTextFiles = Get-ChildItem -Path $repoRoot -Recurse -File -ErrorAction Silent
         ($textExtensions -contains $ext) -and ($_.FullName -notmatch '\\(bin|obj|\.vs|\.git|artifacts|TestResults)\\')
     }
 
-# ─── 1. Seeded Demo Password Check (All files except DbSeeder.cs) ───
+# --- 1. Seeded Demo Password Check (All files except DbSeeder.cs) ---
 Write-Host "[1/10] Checking all repository files for seeded demo passwords..." -ForegroundColor White
 
 $passwordsFound = $false
@@ -104,7 +104,7 @@ if (-not $passwordsFound) {
     Write-Pass "No seeded passwords found outside DbSeeder.cs."
 }
 
-# ─── 2. Public Docs Password Check ───
+# --- 2. Public Docs Password Check ---
 Write-Host "[2/10] Verifying public documentation does not contain passwords..." -ForegroundColor White
 
 $publicDocs = @(
@@ -134,7 +134,7 @@ if (-not $docPasswordFound) {
     Write-Pass "No default passwords found in public documentation."
 }
 
-# ─── 3. Generated Repo Logs Check ───
+# --- 3. Generated Repo Logs Check ---
 Write-Host "[3/10] Checking generated logs/reports for default credentials..." -ForegroundColor White
 
 $logPasswordFound = $false
@@ -153,7 +153,7 @@ if (-not $logPasswordFound) {
     Write-Pass "No default passwords found in logs or reports inside repository."
 }
 
-# ─── 4. SMTP Password in Non-Service Files ───
+# --- 4. SMTP Password in Non-Service Files ---
 Write-Host "[4/10] Checking for SMTP password exposure in code files..." -ForegroundColor White
 
 $smtpSafeFiles = @(
@@ -188,7 +188,7 @@ if (-not $smtpIssueFound) {
     Write-Pass "No unexpected SMTP password values found in code files."
 }
 
-# ─── 5. SMTP Password in Exports or Docs ───
+# --- 5. SMTP Password in Exports or Docs ---
 Write-Host "[5/10] Checking for SMTP password exposure in exports or docs..." -ForegroundColor White
 
 $smtpExportIssue = $false
@@ -219,7 +219,7 @@ if (-not $smtpExportIssue) {
     Write-Pass "No SMTP passwords exposed in exports or docs."
 }
 
-# ─── 6. Private Local Paths in Public Docs ───
+# --- 6. Private Local Paths in Public Docs ---
 Write-Host "[6/10] Checking for private local machine paths in public documentation..." -ForegroundColor White
 
 $pathPatterns = @(
@@ -251,7 +251,7 @@ if (-not $pathIssueFound) {
     Write-Pass "No private local machine paths found in public documentation."
 }
 
-# ─── 7. Database Files in Repository ───
+# --- 7. Database Files in Repository ---
 Write-Host "[7/10] Checking for database files in repository..." -ForegroundColor White
 
 $dbFiles = Get-ChildItem -Path $repoRoot -Recurse -Include "*.db","*.db-wal","*.db-shm","*.sqlite" -ErrorAction SilentlyContinue |
@@ -265,7 +265,7 @@ if ($dbFiles.Count -gt 0) {
     Write-Pass "No database files found in repository root."
 }
 
-# ─── 8. WAL and SHM Files ───
+# --- 8. WAL and SHM Files ---
 Write-Host "[8/10] Checking for SQLite journal files..." -ForegroundColor White
 
 $walFiles = Get-ChildItem -Path $repoRoot -Recurse -Include "*-wal","*-shm" -ErrorAction SilentlyContinue |
@@ -279,7 +279,7 @@ if ($walFiles.Count -gt 0) {
     Write-Pass "No SQLite journal files found."
 }
 
-# ─── 9. Private Credentials Template Check ───
+# --- 9. Private Credentials Template Check ---
 Write-Host "[9/10] Checking gitignore for private credential files..." -ForegroundColor White
 
 $gitignorePath = Join-Path $repoRoot ".gitignore"
@@ -294,7 +294,7 @@ if (Test-Path $gitignorePath) {
     Write-Fail ".gitignore file not found."
 }
 
-# ─── 10. Security Documentation Check ───
+# --- 10. Security Documentation Check ---
 Write-Host "[10/11] Checking for required security documents..." -ForegroundColor White
 
 $requiredDocs = @(
@@ -310,7 +310,7 @@ foreach ($doc in $requiredDocs) {
     }
 }
 
-# ─── 11. Supabase Configuration Check ───
+# --- 11. Supabase Configuration Check ---
 Write-Host "[11/11] Checking for exposed Supabase URLs and API keys..." -ForegroundColor White
 
 $supabaseIssueFound = $false
@@ -348,7 +348,7 @@ if (-not $supabaseIssueFound) {
     Write-Pass "No exposed Supabase credentials or project URLs found."
 }
 
-# ─── Summary ───
+# --- Summary ---
 Write-Host ""
 Write-Host "=============================================" -ForegroundColor Cyan
 Write-Host "  Security Scan Summary" -ForegroundColor Cyan
@@ -357,9 +357,9 @@ Write-Host "  Passed : $($script:passes)" -ForegroundColor Green
 Write-Host "  Warnings: $($script:warnings)" -ForegroundColor Yellow
 
 if ($script:exitCode -ne 0) {
-    Write-Host "  RESULT : FAIL — High-risk findings detected." -ForegroundColor Red
+    Write-Host "  RESULT : FAIL - High-risk findings detected." -ForegroundColor Red
 } else {
-    Write-Host "  RESULT : PASS — No high-risk findings." -ForegroundColor Green
+    Write-Host "  RESULT : PASS - No high-risk findings." -ForegroundColor Green
 }
 
 Write-Host ""
