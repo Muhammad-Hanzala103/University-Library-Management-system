@@ -16,7 +16,7 @@ namespace KicsitLibrary.Tests
         private SqliteTestDatabase _testDb = null!;
         private Mock<IActivityLogService> _mockLogService = null!;
 
-        public async Task InitializeAsync()
+        public async ValueTask InitializeAsync()
         {
             _testDb = await SqliteTestDatabase.CreateAsync(seed: false);
             _mockLogService = new Mock<IActivityLogService>();
@@ -24,7 +24,7 @@ namespace KicsitLibrary.Tests
                            .Returns(Task.CompletedTask);
         }
 
-        public async Task DisposeAsync()
+        public async ValueTask DisposeAsync()
         {
             await _testDb.DisposeAsync();
         }

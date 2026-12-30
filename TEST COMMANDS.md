@@ -20,17 +20,17 @@ dotnet clean KicsitLibrary.slnx
 ## 2. Test Execution
 Run the unit test project (ensure tests are discovered):
 ```powershell
-dotnet test KicsitLibrary.slnx
+dotnet test --solution KicsitLibrary.slnx
 ```
 
 Run test execution with logging:
 ```powershell
-dotnet test KicsitLibrary.slnx --logger "console;verbosity=detailed"
+dotnet test --solution KicsitLibrary.slnx --output Detailed
 ```
 
 The test project uses a unique temporary SQLite directory and file per test under `%TEMP%\KicsitLibrary.Tests`. It never opens `KicsitLibrary.db`.
 
-All 455 tests are expected to pass on Windows. On Linux, eight tests that depend on Windows file locks and path rules fail.
+All 480 tests are expected to pass on Windows. On Linux, nine tests that depend on Windows or PowerShell fail.
 
 Post-Phase 13B note: All 305 tests pass successfully.
 Phase 13B Professional UI Polish Implementation Rescue is complete. Build passed. Tests passed with exact count of 305. Security scan passed. No public binary release was created. Installer remains pending. Repository rename remains manual. Cloud sync remains pending.
@@ -38,7 +38,7 @@ Phase 13B Professional UI Polish Implementation Rescue is complete. Build passed
 Run only branding and helpful-hint tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~BrandingAndHintsTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.BrandingAndHintsTests"
 ```
 
 These tests verify the centralized visible product name, key UI/configuration branding, the default-enabled hint preference, and off/on toggling.
@@ -46,13 +46,13 @@ These tests verify the centralized visible product name, key UI/configuration br
 Run only Priority 4B tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~OverdueNotificationTests|FullyQualifiedName~DashboardOverdueTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.OverdueNotificationTests" "*.DashboardOverdueTests"
 ```
 
 Run only Priority 4C email-delivery tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~EmailDeliveryTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.EmailDeliveryTests"
 ```
 
 Priority 4C tests use `FakeEmailTransport`; they never open a network connection or use the development database.
@@ -60,7 +60,7 @@ Priority 4C tests use `FakeEmailTransport`; they never open a network connection
 Run only Priority 4D scheduler tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~OverdueSchedulerTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.OverdueSchedulerTests"
 ```
 
 Scheduler tests use temporary SQLite files, fake SMTP transport, and controllable overdue-service doubles. They do not wait for real scheduler intervals.
@@ -68,7 +68,7 @@ Scheduler tests use temporary SQLite files, fake SMTP transport, and controllabl
 Run only Priority 5A report tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~ReportFoundationTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.ReportFoundationTests"
 ```
 
 Report tests use temporary SQLite databases and temporary export folders. They physically create CSV, XLSX, and PDF files and do not require Microsoft Excel.
@@ -76,7 +76,7 @@ Report tests use temporary SQLite databases and temporary export folders. They p
 Run only Priority 5B report tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~Priority5BReportTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.Priority5BReportTests"
 ```
 
 Priority 5B tests cover all eleven advanced providers, all sixteen registered definitions, wide PDF output, Excel metadata/headers, and empty/date-formatted CSV output.
@@ -84,7 +84,7 @@ Priority 5B tests cover all eleven advanced providers, all sixteen registered de
 Run only Priority 6A clearance tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~ClearanceWorkflowTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.ClearanceWorkflowTests"
 ```
 
 Clearance tests use isolated temporary SQLite databases and temporary certificate folders. They do not access the development database or require a printer.
@@ -92,7 +92,7 @@ Clearance tests use isolated temporary SQLite databases and temporary certificat
 Run only Priority 6B reservation tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~ReservationWorkflowTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.ReservationWorkflowTests"
 ```
 
 Reservation tests use isolated temporary SQLite databases and fake email transport. They cover eligibility, queue order, expiry, cancellation, return availability, notification records, deduplication, missing email, fulfillment, activity logs, and queries without accessing the development database or sending email.
@@ -100,7 +100,7 @@ Reservation tests use isolated temporary SQLite databases and fake email transpo
 Run only Priority 7A audit and activity-log tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~AuditComplianceWorkflowTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.AuditComplianceWorkflowTests"
 ```
 
 Priority 7A tests use isolated temporary SQLite databases and a capturing report-export double. They cover latest-log ordering, filters, details, result limits, snapshot export, audit creation, duplicate rejection, update, status changes, soft deletion, activity logs, report compatibility, and authorization.
@@ -108,7 +108,7 @@ Priority 7A tests use isolated temporary SQLite databases and a capturing report
 Run only Priority 7B inventory and stock-verification tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~InventoryStockVerificationWorkflowTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.InventoryStockVerificationWorkflowTests"
 ```
 
 Priority 7B tests use isolated temporary SQLite files. They cover inventory validation and lifecycle actions, activity logs, both reports, verification sessions, mismatch rules, completion summaries, explicit reconciliation, and authorization.
@@ -116,7 +116,7 @@ Priority 7B tests use isolated temporary SQLite files. They cover inventory vali
 Run only Priority 8A backup tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~BackupWorkflowTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.BackupWorkflowTests"
 ```
 
 Priority 8A tests create isolated temporary source databases and temporary backup folders. They verify real database files, SQLite integrity checks, SHA-256 checksums, metadata redaction, non-overwrite behavior, ZIP contents, failure history, activity logs, ordering, authorization, and summaries.
@@ -124,7 +124,7 @@ Priority 8A tests create isolated temporary source databases and temporary backu
 Run only Priority 8B restore tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~RestoreWorkflowTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.RestoreWorkflowTests"
 ```
 
 Priority 8B tests use isolated temporary SQLite databases and folders. They cover real backup preview, integrity and schema validation, SHA-256, required confirmation/reason/safety backup, staged metadata, restore history, authorization, startup replacement, post-restore verification, simulated rollback, logging, compatibility indexes, and backup regression behavior. They never access `KicsitLibrary.db`.
@@ -132,7 +132,7 @@ Priority 8B tests use isolated temporary SQLite databases and folders. They cove
 Run only Priority 8C automatic backup scheduler and retention tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~AutomaticBackupSchedulerTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.AutomaticBackupSchedulerTests"
 ```
 
 Priority 8C tests use isolated temporary SQLite databases and temporary backup folders. They cover disabled defaults, authorized real backup creation, overlap prevention, pending-restore skip, status persistence, existing backup-service history, ZIP compression, retention preview, latest/failed/safety/pending protections, history-only cleanup, physical safe-file deletion, authorization blocks, activity logs, and test database isolation.
@@ -140,7 +140,7 @@ Priority 8C tests use isolated temporary SQLite databases and temporary backup f
 Run only Priority 8D database and backup ownership tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~DatabaseOwnershipServiceTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.DatabaseOwnershipServiceTests"
 ```
 
 Priority 8D tests use isolated temporary SQLite databases and temporary backup folders. They cover application instance locks, critical operation overlap/timeouts, non-sensitive lease metadata, idempotent release, stale detection/cleanup, cleanup authorization, backup/restore/scheduler/retention lock integration, and no access to `KicsitLibrary.db`.
@@ -148,7 +148,7 @@ Priority 8D tests use isolated temporary SQLite databases and temporary backup f
 Run only Priority 9A secure document workflow tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~DocumentWorkflowTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.DocumentWorkflowTests"
 ```
 
 Priority 9A tests use isolated temporary SQLite databases, temporary source folders, and temporary document storage folders. They cover valid PDF/PNG upload, executable/disallowed/oversized rejection, generated filenames, path traversal neutralization, SHA-256 storage, configured storage root use, activity logs, document-type filtering, unauthorized open blocking, soft delete, restore, missing-file reporting, SOP document reporting, and copy logging. They never access `KicsitLibrary.db` and never open external applications.
@@ -159,7 +159,7 @@ Run the Phase 12A/12B deployment smoke script (bypassing execution policy constr
 powershell -ExecutionPolicy Bypass ./scripts/deployment_smoke_test.ps1
 ```
 
-The script runs `dotnet build KicsitLibrary.slnx`, `dotnet test KicsitLibrary.slnx`, and a local framework-dependent `dotnet publish` for `KicsitLibrary.Desktop` into `artifacts/deployment-smoke/publish`. It does not launch the app, does not create an installer, does not publish to production, and does not intentionally modify the real user database.
+The script runs `dotnet build KicsitLibrary.slnx`, `dotnet test --solution KicsitLibrary.slnx`, and a local framework-dependent `dotnet publish` for `KicsitLibrary.Desktop` into `artifacts/deployment-smoke/publish`. It does not launch the app, does not create an installer, does not publish to production, and does not intentionally modify the real user database.
 It also prints the configured runtime data mode, the release-root guard value, the publish output folder, and a warning that installer elevated permissions and rollback behavior are not covered by the smoke script.
 
 Equivalent publish command used by the script:
@@ -325,7 +325,7 @@ Packaging remains pending. Do not create ClickOnce, MSIX, MSI, Supabase sync, EF
 Run only Priority 9C runtime path tests:
 
 ```powershell
-dotnet test KicsitLibrary.Tests/KicsitLibrary.Tests.csproj --filter "FullyQualifiedName~RuntimePathServiceTests"
+dotnet test --project KicsitLibrary.Tests --filter-class "*.RuntimePathServiceTests"
 ```
 
 Priority 9C tests use isolated SQLite databases and temporary folders. They verify release-mode LocalApplicationData defaults, configured runtime roots, path-traversal rejection, folder creation, document-storage fallback, backup fallback, and the guarded database path behavior. They never access `KicsitLibrary.db`.

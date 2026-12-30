@@ -173,6 +173,16 @@ public sealed class SecurityHardeningTests
     // ─── Security scan script output redaction test ───
 
     [Fact]
+    public void Scripts_UseOnlyPlainCharacters()
+    {
+        // Windows PowerShell reads a file without a byte order mark in the code page of the computer.
+        foreach (var script in Directory.GetFiles(Path.Combine(FindRepoRoot(), "scripts"), "*.ps1"))
+        {
+            Assert.True(File.ReadAllBytes(script).All(value => value < 128), $"{script} has a character that Windows PowerShell can misread.");
+        }
+    }
+
+    [Fact]
     public void SecurityScanScript_OutputIsRedacted()
     {
         if (!IsRepoRootValid()) return;

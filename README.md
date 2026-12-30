@@ -12,7 +12,7 @@
 ---
 
 ## 1. Project Overview
-**Ilm o Kutub System** is a professional-grade, university-tailored Desktop Library Operations and Administration System. Built using .NET 8 WPF under strict MVVM design patterns, it is designed to manage high-volume campus cataloging, student/faculty circulation, clearance certifications, local secure backup/restore operations, multi-instance lock protections, and extensive administrative reporting.
+**Ilm o Kutub System** is a professional-grade, university-tailored Desktop Library Operations and Administration System. Built using .NET 11 WPF under strict MVVM design patterns, it is designed to manage high-volume campus cataloging, student/faculty circulation, clearance certifications, local secure backup/restore operations, multi-instance lock protections, and extensive administrative reporting.
 
 ## 2. Problem Statement
 Many university libraries rely on legacy, uncoordinated systems or manual record-keeping. These processes lead to:
@@ -42,10 +42,10 @@ Many university libraries rely on legacy, uncoordinated systems or manual record
 * **Managed Document Upload**: Signature-verified local document vaults protecting official university policies.
 
 ## 6. Technology Stack
-* **Framework**: .NET 8.0 WPF (Windows Desktop Application)
-* **Language**: C# 12
+* **Framework**: .NET 11 WPF (Windows Desktop Application)
+* **Language**: C# 15
 * **MVVM Engine**: `CommunityToolkit.Mvvm` (using source generators for properties/commands)
-* **ORM**: Entity Framework Core 8.0 (SQLite Provider)
+* **ORM**: Entity Framework Core 11 (SQLite Provider)
 * **Office Integration**: `ClosedXML` (for Excel generation)
 * **SMTP Transport**: `MailKit` (for email notifications)
 
@@ -98,7 +98,7 @@ Generates 17 distinct administrative reports:
 * The loading screen shows what the application is doing: runtime paths, a pending restore and the database.
 
 ## 14. Testing Summary
-* **Automated tests**: 475, each with its own temporary database.
+* **Automated tests**: 480, each with its own temporary database.
 * **Linux**: 447 pass. Eight depend on file locks and path rules of Windows.
 * **Wine**: 454 pass. One needs PowerShell and passes on Linux with PowerShell 7.
 * **Real Windows**: Not run yet for this version.
@@ -113,7 +113,7 @@ dotnet restore KicsitLibrary.slnx
 dotnet build KicsitLibrary.slnx
 
 # Execute unit tests
-dotnet test KicsitLibrary.slnx
+dotnet test --solution KicsitLibrary.slnx
 
 # Run the WPF Application
 dotnet run --project KicsitLibrary.Desktop

@@ -5,10 +5,10 @@ This document outlines the strict guidelines and patterns that any AI coding age
 ---
 
 ## 1. Project Stack & Environment Rules
-- **Framework**: .NET 8 WPF.
-- **Language**: C# 12.
+- **Framework**: .NET 11 WPF (SDK 11.0.100 or newer, see `global.json`).
+- **Language**: C# 15.
 - **MVVM Library**: `CommunityToolkit.Mvvm` (using source generators for properties and commands).
-- **ORM**: Entity Framework Core 8.0.
+- **ORM**: Entity Framework Core 11.
 - **Database**: SQLite Local Provider (default configuration).
 
 ---

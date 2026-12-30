@@ -1,6 +1,6 @@
 # Project Handoff: Ilm-o-Kutub System
 
-This document provides a comprehensive overview of the architecture, structure, implementation status, and next steps for the .NET 8 WPF Ilm-o-Kutub System.
+This document provides a comprehensive overview of the architecture, structure, implementation status, and next steps for the .NET 11 WPF Ilm-o-Kutub System.
 
 The visible product rename is complete. Internal `KicsitLibrary.*` project/namespace names and `KicsitLibrary.db` remain unchanged for compatibility.
 

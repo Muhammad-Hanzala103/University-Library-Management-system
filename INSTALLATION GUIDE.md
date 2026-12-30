@@ -7,12 +7,12 @@ How to put the application on the library computer. It is made for **one compute
 ## 1. Requirements
 * Windows 10 or Windows 11, 64 bit.
 * About 250 MB of free space for the program, plus space for backups.
-* Nothing else when the package was made with `-SelfContained`. Otherwise the .NET 8 Desktop Runtime (x64) must be installed.
+* Nothing else when the package was made with `-SelfContained`. Otherwise the .NET 11 Desktop Runtime (x64) must be installed.
 
 ---
 
 ## 2. Create the Package
-Run this in the repository folder on the development computer. It builds the solution, runs all tests and stops if one of them fails.
+Run this in the repository folder on the development computer. It needs the .NET 11 SDK, which `dotnet --list-sdks` shows. It builds the solution, runs all tests and stops if one of them fails.
 ```powershell
 powershell -ExecutionPolicy Bypass ./scripts/deployment_smoke_test.ps1 -SelfContained -Zip
 ```

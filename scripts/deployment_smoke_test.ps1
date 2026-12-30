@@ -62,7 +62,7 @@ try {
     }
 
     Invoke-Step "Run automated tests" {
-        dotnet test KicsitLibrary.slnx
+        dotnet test --solution KicsitLibrary.slnx
     }
 
     Invoke-Step "Publish desktop project to local smoke folder" {

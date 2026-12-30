@@ -15,17 +15,8 @@ namespace KicsitLibrary.Services.Authentication
             if (string.IsNullOrWhiteSpace(password))
                 throw new ArgumentException("Password cannot be empty.", nameof(password));
 
-            using (var algorithm = new Rfc2898DeriveBytes(password, SaltSize, Iterations, HashAlgorithmName.SHA256))
-            {
-                var key = algorithm.GetBytes(KeySize);
-                var salt = algorithm.Salt;
-
-                var hashBytes = new byte[SaltSize + KeySize];
-                Array.Copy(salt, 0, hashBytes, 0, SaltSize);
-                Array.Copy(key, 0, hashBytes, SaltSize, KeySize);
-
-                return Convert.ToBase64String(hashBytes);
-            }
+            var salt = RandomNumberGenerator.GetBytes(SaltSize);
+            return Convert.ToBase64String([.. salt, .. DeriveKey(password, salt)]);
         }
 
         public bool VerifyPassword(string password, string hashedPassword)
@@ -39,27 +30,18 @@ namespace KicsitLibrary.Services.Authentication
                 if (hashBytes.Length != SaltSize + KeySize)
                     return false;
 
-                var salt = new byte[SaltSize];
-                var key = new byte[KeySize];
-
-                Array.Copy(hashBytes, 0, salt, 0, SaltSize);
-                Array.Copy(hashBytes, SaltSize, key, 0, KeySize);
-
-                using (var algorithm = new Rfc2898DeriveBytes(password, salt, Iterations, HashAlgorithmName.SHA256))
-                {
-                    var verifiedKey = algorithm.GetBytes(KeySize);
-                    for (int i = 0; i < KeySize; i++)
-                    {
-                        if (key[i] != verifiedKey[i])
-                            return false;
-                    }
-                    return true;
-                }
+                return CryptographicOperations.FixedTimeEquals(
+                    hashBytes.AsSpan(SaltSize),
+                    DeriveKey(password, hashBytes.AsSpan(0, SaltSize)));
             }
-            catch
+            catch (FormatException)
             {
+                // The saved text is not a hash. Any other error is a real fault and must not look like a wrong password.
                 return false;
             }
         }
+
+        private static byte[] DeriveKey(string password, ReadOnlySpan<byte> salt) =>
+            Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, KeySize);
     }
 }

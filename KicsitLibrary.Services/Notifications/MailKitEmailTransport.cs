@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using KicsitLibrary.Core.Interfaces;
 using KicsitLibrary.Core.Models;
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
@@ -54,13 +55,14 @@ namespace KicsitLibrary.Services.Notifications
                     options.User,
                     options.Password,
                     cancellationToken);
-                var providerMessageId = await client.SendAsync(mimeMessage, cancellationToken);
+                // A recipient that the server rejects raises an exception, so a result always means that it was accepted.
+                var result = await client.SendAsync(new SendRequest(mimeMessage), cancellationToken);
                 await client.DisconnectAsync(true, cancellationToken);
 
                 return new EmailSendResult
                 {
                     Succeeded = true,
-                    ProviderMessageId = providerMessageId,
+                    ProviderMessageId = result.ResponseText,
                     SentAt = DateTime.UtcNow
                 };
             }
